@@ -1,6 +1,6 @@
 [versions]
 cohort = "2.9.11"
-detekt = "2.0.0-alpha.6"
+detekt = "2.0.0-alpha.7"
 fabrikt = "27.11.0"
 jooq = "3.21.8"
 koin = "4.2.2"
