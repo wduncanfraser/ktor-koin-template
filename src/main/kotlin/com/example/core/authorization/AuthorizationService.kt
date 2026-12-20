@@ -85,9 +85,9 @@ interface AuthorizationService {
  * [WriteFailed] indicates [AuthorizationService.writeTuples] or [AuthorizationService.deleteTuples]
  * failed — this is an infrastructure failure, not a permission outcome.
  */
-sealed class AuthorizationError {
-    data object NotFound : AuthorizationError()
-    data class Forbidden(val resource: AuthorizationResource, val permission: Permission) : AuthorizationError()
-    data class CheckFailed(val t: Throwable?) : AuthorizationError()
-    data class WriteFailed(val t: Throwable?) : AuthorizationError()
+sealed interface AuthorizationError {
+    data object NotFound : AuthorizationError
+    data class Forbidden(val resource: AuthorizationResource, val permission: Permission) : AuthorizationError
+    data class CheckFailed(val t: Throwable?) : AuthorizationError
+    data class WriteFailed(val t: Throwable?) : AuthorizationError
 }

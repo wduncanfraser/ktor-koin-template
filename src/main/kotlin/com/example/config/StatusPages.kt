@@ -39,13 +39,11 @@ suspend fun ApplicationCall.respondProblem(
  */
 fun StatusPagesConfig.configureStatusPages() {
     exception<Throwable> { call, cause ->
-        val statusCode = HttpStatusCode.InternalServerError
-
         when (cause) {
             is BadRequestException -> {
                 logger.debug(cause) { "Bad request at uri ${call.request.uri}" }
 
-                val cause = cause.cause ?: cause
+                val rootCause = cause.cause ?: cause
                 val statusCode = HttpStatusCode.BadRequest
 
                 call.respondProblem(
@@ -54,7 +52,7 @@ fun StatusPagesConfig.configureStatusPages() {
                         type = ProblemDetailsDefaults.BadRequest.TYPE,
                         title = statusCode.description,
                         status = statusCode.value,
-                        detail = cause.localizedMessage,
+                        detail = rootCause.localizedMessage,
                         instance = call.problemInstance()
                     )
                 )
@@ -92,6 +90,7 @@ fun StatusPagesConfig.configureStatusPages() {
 
             else -> {
                 logger.error(cause) { "Unhandled exception in controller" }
+                val statusCode = HttpStatusCode.InternalServerError
                 call.respondProblem(
                     statusCode,
                     ProblemDetailsContract(

@@ -39,6 +39,8 @@ private fun tracingTestModule(openTelemetry: OpenTelemetry) = module {
     single<Tracer> { get<OpenTelemetry>().getTracer(TRACER_INSTRUMENTATION_SCOPE) }
 }
 
+// One parameter per config the app module reads from its environment, so tests can supply each.
+@Suppress("LongParameterList")
 fun Application.integrationTestModule(
     databaseConfig: DatabaseConfig,
     redisConfig: RedisConfig,

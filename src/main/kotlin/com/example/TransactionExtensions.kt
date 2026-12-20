@@ -41,6 +41,9 @@ suspend fun <T : Result<*, *>> DSLContext.resultTransactionCoroutine(
     val otelContext = Context.current()
     return try {
         transactionPublisher { trx ->
+            // Unconfined runs the transaction body on the thread jOOQ/R2DBC calls back on instead of
+            // hopping to another pool; there is no dispatcher for callers to inject here.
+            @Suppress("InjectDispatcher")
             mono(Dispatchers.Unconfined + otelContext.asContextElement()) {
                 val result = transactional(trx)
                 if (result.isErr) {

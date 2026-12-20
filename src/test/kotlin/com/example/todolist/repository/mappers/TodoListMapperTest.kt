@@ -3,6 +3,7 @@ package com.example.todolist.repository.mappers
 import com.example.generated.db.tables.records.TodoListRecord
 import com.example.todolist.domain.TodoListForSave
 import io.kotest.assertions.assertSoftly
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 import java.time.Instant as JavaInstant
@@ -50,6 +51,20 @@ class TodoListMapperTest : FunSpec({
             val result = TodoListMapper.toDomain(record)
 
             result.description shouldBe null
+        }
+        test("throws naming the column when a NOT NULL column is null") {
+            val record = TodoListRecord(
+                id = UUID.randomUUID(),
+                name = "Shopping",
+                description = null,
+                createdByUserId = "test-user",
+                createdAt = null,
+                updatedAt = fixedInstant,
+            )
+
+            shouldThrow<IllegalStateException> {
+                TodoListMapper.toDomain(record)
+            }.message shouldBe "todo_list.created_at is null"
         }
     }
 

@@ -79,11 +79,13 @@ class TodoListRepository {
         }
         ctx.selectFrom(TODO_LIST)
             .where(TODO_LIST.ID.eq(id))
-            .apply {
+            .let { query ->
                 if (lockRecords) {
-                    this.forUpdate()
+                    query.forUpdate()
                     // TODO: Wait with R2DBC leads to failed queries
                     //    .wait(lockWait.seconds.toInt())
+                } else {
+                    query
                 }
             }
             .awaitFirstOrNull()

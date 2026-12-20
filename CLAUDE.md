@@ -8,7 +8,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ./gradlew build                  # Build + run all checks (unit tests, integration tests, detekt)
 ./gradlew test                   # Unit tests only
 ./gradlew integrationTest        # Integration tests only (requires Docker for Testcontainers)
-./gradlew detekt                 # Static analysis
+./gradlew detektMain detektTest detektIntegrationTest  # Static analysis with type resolution (what CI and `check` run)
+./gradlew detekt                 # Quick static analysis without type resolution (skips type-aware rules)
 ./gradlew detekt -PautoCorrect=true  # Static analysis with auto-fix
 ./gradlew generateApi            # Regenerate Fabrikt API code from bundled OpenAPI spec
 ./gradlew jooqCodegen            # Regenerate jOOQ classes from live DB schema (requires DB at localhost:5432)
@@ -69,7 +70,7 @@ Core types (`core/authorization/`):
 
 - **`AuthorizationService`** — interface (`check`, `listResourceIds`, `writeTuples`, `deleteTuples`, `deleteAllTuplesFor`), backed by `OpenFgaAuthorizationService`. `listResourceIds` backs the list endpoints (`GET /todo-lists`, `GET /todos`) so they return everything the caller can read, not just what they created; its scaling limits and the production alternative are on the method KDoc and in the README.
 - **`deleteAllTuplesFor(resource)`** removes *every* tuple involving a resource when it's destroyed (OpenFGA has no cascade/pattern-delete). `deleteTodoList` uses it; `deleteTodo` stays an explicit single-tuple delete and must be updated if per-todo relations are ever added. Ordering, chunking, and cross-store (Postgres + OpenFGA) partial-failure semantics are on the method KDoc.
-- **`AuthorizationResource`** — sealed class identifying what's being checked (`TodoList`, `Todo`). **`AuthorizationResourceType`** mirrors it without an id (`listResourceIds` needs a type to query, not an id it doesn't have yet).
+- **`AuthorizationResource`** — sealed interface identifying what's being checked (`TodoList`, `Todo`). **`AuthorizationResourceType`** mirrors it without an id (`listResourceIds` needs a type to query, not an id it doesn't have yet).
 - **`Permission`** — sealed interface; `Permission.Common` (`CAN_READ`/`CAN_WRITE`/`CAN_DELETE`) covers the relations every resource type defines. Feature-specific permissions (e.g. `can_share`) would implement `Permission` directly.
 - **`AuthorizationTuple`** — `UserRelation` (user → resource, e.g. owner) or `ResourceRelation` (resource → resource, e.g. a todo's `parent_list` link).
 - **`AuthorizationError`** — `NotFound` (404, no access at all) vs `Forbidden` (403, can view but lacks the specific permission); `check` distinguishes these by falling back to a `CAN_READ` check. `CheckFailed`/`WriteFailed` are infrastructure failures, not permission outcomes.
@@ -93,7 +94,7 @@ dbmate up          # Apply pending migrations
 ## Style
 
 - Max line length: 120 characters
-- Detekt config: `config/detekt.yml`
+- Detekt config: `config/detekt.yml` (`buildUponDefaultConfig = false`: the file lists every rule, so a rule missing from it is off). Run the type-resolution tasks above to check it: plain `detekt` silently skips rules such as `UnsafeCallOnNullableType`, `IgnoredReturnValue` and `UseRequire`. Generated code is excluded.
 - Max 2 return statements per function (excluding lambdas)
 - Max 5 function parameters, 6 constructor parameters
 - Wildcard imports banned except `io.ktor.*`

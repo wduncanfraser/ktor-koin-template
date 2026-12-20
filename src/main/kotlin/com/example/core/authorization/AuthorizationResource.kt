@@ -10,10 +10,10 @@ import java.util.UUID
  * identity, so nothing here is specific to any one backend. Feature modules add a case per resource type they
  * want to authorize.
  */
-sealed class AuthorizationResource {
-    abstract val id: UUID
+sealed interface AuthorizationResource {
+    val id: UUID
 
-    data class TodoList(override val id: UUID) : AuthorizationResource()
+    data class TodoList(override val id: UUID) : AuthorizationResource
 
     /**
      * [todoListId] is not part of this resource's resolved identity — only [id] is used when
@@ -25,7 +25,7 @@ sealed class AuthorizationResource {
     data class Todo(
         override val id: UUID,
         val todoListId: UUID,
-    ) : AuthorizationResource()
+    ) : AuthorizationResource
 }
 
 /**
