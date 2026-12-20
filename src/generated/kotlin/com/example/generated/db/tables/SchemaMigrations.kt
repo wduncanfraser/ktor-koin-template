@@ -46,7 +46,7 @@ open class SchemaMigrations(
     where: Condition?
 ): TableImpl<SchemaMigrationsRecord>(
     alias,
-    Public.PUBLIC,
+    if (aliased == null) Public.PUBLIC else null,
     path,
     childPath,
     parentPath,
@@ -86,7 +86,7 @@ open class SchemaMigrations(
     /**
      * Create an aliased <code>public.schema_migrations</code> table reference
      */
-    constructor(alias: Name): this(alias, null)
+    constructor(alias: Name): this(alias, SCHEMA_MIGRATIONS)
 
     /**
      * Create a <code>public.schema_migrations</code> table reference
@@ -96,7 +96,7 @@ open class SchemaMigrations(
     override fun getPrimaryKey(): UniqueKey<SchemaMigrationsRecord> = SCHEMA_MIGRATIONS_PKEY
     override fun `as`(alias: String): SchemaMigrations = SchemaMigrations(DSL.name(alias), this)
     override fun `as`(alias: Name): SchemaMigrations = SchemaMigrations(alias, this)
-    override fun `as`(alias: Table<*>): SchemaMigrations = SchemaMigrations(alias.qualifiedName, this)
+    override fun `as`(alias: Table<*>): SchemaMigrations = SchemaMigrations(alias.unqualifiedName, this)
 
     /**
      * Rename this table

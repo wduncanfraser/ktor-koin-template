@@ -57,7 +57,7 @@ open class Todo(
     where: Condition?
 ): TableImpl<TodoRecord>(
     alias,
-    Public.PUBLIC,
+    if (aliased == null) Public.PUBLIC else null,
     path,
     childPath,
     parentPath,
@@ -133,7 +133,7 @@ open class Todo(
     /**
      * Create an aliased <code>public.todo</code> table reference
      */
-    constructor(alias: Name): this(alias, null)
+    constructor(alias: Name): this(alias, TODO)
 
     /**
      * Create a <code>public.todo</code> table reference
@@ -150,7 +150,7 @@ open class Todo(
         private constructor(alias: Name, aliased: Table<TodoRecord>): super(alias, aliased)
         override fun `as`(alias: String): TodoPath = TodoPath(DSL.name(alias), this)
         override fun `as`(alias: Name): TodoPath = TodoPath(alias, this)
-        override fun `as`(alias: Table<*>): TodoPath = TodoPath(alias.qualifiedName, this)
+        override fun `as`(alias: Table<*>): TodoPath = TodoPath(alias.unqualifiedName, this)
     }
     override fun getSchema(): Schema? = if (aliased()) null else Public.PUBLIC
     override fun getIndexes(): List<Index> = listOf(IDX_TODO_CREATED_BY_USER_ID, IDX_TODO_TODO_LIST_ID)
@@ -164,7 +164,7 @@ open class Todo(
     val todoList: TodoListPath by lazy { TodoListPath(this, TODO__FK_TODO_LIST, null) }
     override fun `as`(alias: String): Todo = Todo(DSL.name(alias), this)
     override fun `as`(alias: Name): Todo = Todo(alias, this)
-    override fun `as`(alias: Table<*>): Todo = Todo(alias.qualifiedName, this)
+    override fun `as`(alias: Table<*>): Todo = Todo(alias.unqualifiedName, this)
 
     /**
      * Rename this table
