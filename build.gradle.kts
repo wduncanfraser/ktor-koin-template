@@ -81,7 +81,6 @@ dependencies {
     implementation(libs.lettuce.core)
     // Types
     implementation(libs.bundles.kotlin.result)
-    implementation(libs.kotlinx.datetime)
     // Validation
     implementation(libs.konform)
     // Monitoring
