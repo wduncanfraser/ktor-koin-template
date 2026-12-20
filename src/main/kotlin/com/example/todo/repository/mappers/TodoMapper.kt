@@ -11,13 +11,13 @@ import kotlin.time.toKotlinInstant
  */
 object TodoMapper {
     fun toDomain(record: TodoRecord) = Todo(
-        id = record.id!!,
-        name = record.name!!,
+        id = checkNotNull(record.id) { "todo.id is null" },
+        name = checkNotNull(record.name) { "todo.name is null" },
         completedAt = record.completedAt?.toKotlinInstant(),
-        todoListId = record.todoListId!!,
-        createdByUserId = record.createdByUserId!!,
-        createdAt = record.createdAt!!.toKotlinInstant(),
-        updatedAt = record.updatedAt!!.toKotlinInstant(),
+        todoListId = checkNotNull(record.todoListId) { "todo.todo_list_id is null" },
+        createdByUserId = checkNotNull(record.createdByUserId) { "todo.created_by_user_id is null" },
+        createdAt = checkNotNull(record.createdAt) { "todo.created_at is null" }.toKotlinInstant(),
+        updatedAt = checkNotNull(record.updatedAt) { "todo.updated_at is null" }.toKotlinInstant(),
     )
 
     fun toRecord(todo: TodoForSave) = TodoRecord(

@@ -1,3 +1,4 @@
+import dev.detekt.gradle.Detekt
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
 plugins {
@@ -165,6 +166,20 @@ detekt {
         "src/test/kotlin",
         "src/integrationTest/kotlin",
     )
+}
+
+// The plain `detekt` task analyzes sources without compiler type information, so it silently skips
+// every rule that needs it (UnsafeCallOnNullableType, IgnoredReturnValue, UseRequire, ...). The
+// per-source-set tasks run with type resolution; `check` (and so `build`) runs them, and CI's
+// lint-kotlin job calls them directly. Generated jOOQ/Fabrikt code is not ours to lint.
+val detektWithTypeResolution = listOf("detektMain", "detektTest", "detektIntegrationTest")
+
+tasks.withType<Detekt>().configureEach {
+    exclude("com/example/generated/**")
+}
+
+tasks.named("check") {
+    dependsOn(detektWithTypeResolution)
 }
 
 kover {

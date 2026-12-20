@@ -10,7 +10,7 @@ package com.example.core.authorization
  * resource's structural link to its parent) so permissions can be computed transitively instead of
  * being assigned per resource.
  */
-sealed class AuthorizationTuple {
+sealed interface AuthorizationTuple {
     /**
      * Direct user → resource assignment (e.g. this template's `owner`/`editor`/`viewer`) — the
      * specific relation names are defined by the backing [AuthorizationService] implementation's
@@ -20,7 +20,7 @@ sealed class AuthorizationTuple {
         val userId: String,
         val relation: String,
         val resource: AuthorizationResource,
-    ) : AuthorizationTuple()
+    ) : AuthorizationTuple
 
     /**
      * Structural resource → resource link (e.g. this template's `parent_list`) — again, the
@@ -30,5 +30,5 @@ sealed class AuthorizationTuple {
         val child: AuthorizationResource,
         val relation: String,
         val parent: AuthorizationResource,
-    ) : AuthorizationTuple()
+    ) : AuthorizationTuple
 }

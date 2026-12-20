@@ -192,7 +192,8 @@ App starts on `http://localhost:8080`. Swagger UI at `http://localhost:8080/swag
 | `./gradlew build` | Compile, unit tests, integration tests, detekt |
 | `./gradlew test` | Unit tests only |
 | `./gradlew integrationTest` | Integration tests (requires Docker) |
-| `./gradlew detekt` | Static analysis |
+| `./gradlew detektMain detektTest detektIntegrationTest` | Static analysis with type resolution (what CI runs) |
+| `./gradlew detekt` | Quick static analysis without type resolution |
 | `./gradlew detekt -PautoCorrect=true` | Static analysis with auto-fix |
 | `./gradlew generateApi` | Regenerate Fabrikt API code from OpenAPI spec |
 | `./gradlew jooqCodegen` | Regenerate jOOQ classes from live DB schema |
