@@ -3,6 +3,7 @@ package com.example.config
 import com.example.authn.DiscordOAuthProvider
 import com.example.authn.OAuthProcessingException
 import com.example.authn.RedisSessionStorage
+import com.example.authn.SessionSummary
 import com.example.authn.UserSession
 import io.github.oshai.kotlinlogging.KotlinLogging
 import io.ktor.client.*
@@ -108,7 +109,8 @@ fun Application.configureSecurity(authConfig: AuthenticationConfig) {
             get("/sessions") {
                 call.sessions.get<UserSession>()?.let { session ->
                     val sessions = sessionStorage.listSessionsByUser(session.userId)
-                    call.respond(sessions)
+                    // Summaries only: OAuth access/refresh tokens stay server-side.
+                    call.respond(sessions.map(SessionSummary::from))
                 }
             }
         }
