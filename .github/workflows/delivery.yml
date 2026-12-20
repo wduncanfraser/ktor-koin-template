@@ -235,6 +235,11 @@ jobs:
         push: false
         load: true             # export to local daemon so Trivy can scan it
         tags: ${{ env.SERVICE_TAG }}
+        # Reuse layers between runs. The Dockerfile's `cache` stage downloads every dependency from Maven
+        # Central, which rate-limits shared CI egress (HTTP 429); with mode=max that intermediate stage is
+        # cached too, so it is only rebuilt when the Gradle build files or lockfile change.
+        cache-from: type=gha
+        cache-to: type=gha,mode=max
 
     - name: Scan image
       id: trivy
