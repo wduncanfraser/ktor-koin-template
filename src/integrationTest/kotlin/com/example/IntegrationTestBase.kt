@@ -34,9 +34,11 @@ import org.testcontainers.containers.GenericContainer
 import org.testcontainers.containers.Network
 import org.testcontainers.containers.startupcheck.OneShotStartupCheckStrategy
 import org.testcontainers.containers.wait.strategy.Wait
+import org.testcontainers.images.builder.ImageFromDockerfile
 import org.testcontainers.postgresql.PostgreSQLContainer
 import org.testcontainers.postgresql.PostgreSQLContainer.POSTGRESQL_PORT
 import org.testcontainers.utility.MountableFile
+import java.nio.file.Path
 import java.sql.DriverManager
 import java.time.Duration
 import java.util.UUID
@@ -156,12 +158,12 @@ abstract class IntegrationTestBase(body: IntegrationTestBase.() -> Unit = {}) : 
         private const val REDIS_PORT = 6379
         private const val OPENFGA_PORT = 8080
 
-        // Same images as compose.yaml; Dependabot updates compose.yaml but can't see these strings.
+        // Same images as compose.yaml. Dependabot updates compose.yaml but can't see these strings;
+        // scripts/check-image-pins.sh fails CI if they differ (and fixes them on Dependabot PRs).
         const val POSTGRES_IMAGE = "postgres:18-alpine"
         const val VALKEY_IMAGE = "valkey/valkey:8.1-alpine"
         const val OPENFGA_IMAGE = "openfga/openfga:v1.23.1"
         const val OPENFGA_CLI_IMAGE = "openfga/cli:v0.9.0"
-        const val DBMATE_IMAGE = "ghcr.io/amacneil/dbmate:2.39"
         const val TEST_SESSION_SIGNING_KEY = "0101010101010101010101010101010101010101010101010101010101010101"
         const val TEST_SESSION_COOKIE_NAME = "test-session-cookie"
 
@@ -204,15 +206,15 @@ abstract class IntegrationTestBase(body: IntegrationTestBase.() -> Unit = {}) : 
         }
 
         // Run dbmate migrations using the internal docker network address
-        val dbmate = GenericContainer(DBMATE_IMAGE).apply {
+        // The migrations image built from db/Dockerfile: the same artifact a release ships.
+        val dbmate = GenericContainer(
+            ImageFromDockerfile("ktor-koin-template-migrations", false)
+                .withFileFromPath(".", Path.of(System.getProperty("user.dir"), "db")),
+        ).apply {
             withNetwork(testNetwork)
             withEnv("DATABASE_URL", "postgresql://db:5432/todo?sslmode=disable")
             withEnv("PGUSER", postgres.username)
             withEnv("PGPASSWORD", postgres.password)
-            withCopyToContainer(
-                MountableFile.forHostPath("${System.getProperty("user.dir")}/db"),
-                "/db",
-            )
             withCommand("--wait", "--wait-timeout", "10s", "migrate", "--strict")
             withStartupCheckStrategy(OneShotStartupCheckStrategy().withTimeout(Duration.ofSeconds(5)))
         }

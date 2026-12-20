@@ -1,0 +1,66 @@
+---
+name: Dependabot Fixups
+
+on: pull_request
+
+permissions:
+  contents: read
+
+# Dependabot changes some files but not the ones derived from them. This workflow brings those in line
+# on Dependabot PRs and pushes the result back to the PR branch:
+# - gradle.lockfile, after a gradle/libs.versions.toml bump;
+# - image tags copied into tests and workflows, after a compose.yaml or Dockerfile bump.
+jobs:
+  fixups:
+    # Only run for Dependabot PRs; other PRs make these changes locally.
+    if: ${{ github.actor == 'dependabot[bot]' }}
+    runs-on: ubuntu-24.04
+    env:
+      # A token (stored as a Dependabot secret) rather than the default GITHUB_TOKEN: a push
+      # authenticated with GITHUB_TOKEN does not re-trigger the Delivery workflow, so the required PR
+      # checks would never re-run against the fixed-up commit. Needs contents: write on this repo.
+      PUSH_TOKEN: ${{ secrets.DEPENDABOT_PUSH_TOKEN }}
+
+    steps:
+    - name: Check for push token
+      if: ${{ env.PUSH_TOKEN == '' }}
+      run: |
+        echo "::warning::DEPENDABOT_PUSH_TOKEN is not set (Settings → Secrets → Dependabot); skipping fixups."
+
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      if: ${{ env.PUSH_TOKEN != '' }}
+      with:
+        ref: ${{ github.head_ref }}
+        token: ${{ env.PUSH_TOKEN }}
+
+    - name: Setup JDK
+      if: ${{ env.PUSH_TOKEN != '' }}
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        distribution: 'temurin'
+        java-version: 25
+
+    - name: Setup Gradle
+      if: ${{ env.PUSH_TOKEN != '' }}
+      uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+    - name: Regenerate lockfile
+      if: ${{ env.PUSH_TOKEN != '' }}
+      run: ./gradlew dependencies --write-locks
+
+    - name: Sync pinned image tags
+      if: ${{ env.PUSH_TOKEN != '' }}
+      run: scripts/check-image-pins.sh --fix
+
+    - name: Commit and push changes
+      if: ${{ env.PUSH_TOKEN != '' }}
+      run: |
+        if git diff --quiet; then
+          echo "Lockfile and image pins already up to date; nothing to commit."
+          exit 0
+        fi
+        git config user.name "dependabot[bot]"
+        git config user.email "49699333+dependabot[bot]@users.noreply.github.com"
+        git add -u
+        git commit -m "Regenerate gradle lockfile and sync image pins"
+        git push

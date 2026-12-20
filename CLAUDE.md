@@ -16,6 +16,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ./gradlew run                    # Run the application locally
 ./contracts/lint.sh              # Lint OpenAPI contracts (requires Docker)
 ./contracts/build.sh             # Bundle contracts/ → src/main/resources/openapi/todo.yaml (requires Docker)
+scripts/check-image-pins.sh      # Check image tags in tests/workflows match compose.yaml and Dockerfiles (--fix to sync)
 ./gradlew test --tests "com.example.todo.repository.mappers.TodoMapperTest"  # Single test class
 ./gradlew dependencies --write-locks  # Regenerate gradle.lockfile after dependency changes
 ```
@@ -90,6 +91,12 @@ Managed by [dbmate](https://github.com/amacneil/dbmate). Migration files in `db/
 dbmate new <name>  # Create a new migration file
 dbmate up          # Apply pending migrations
 ```
+
+`db/Dockerfile` is the migrations image (dbmate + baked-in migrations, non-root, no schema dump), used by compose (with dev overrides), CI and the integration tests. Its `FROM` is the only dbmate pin.
+
+### Image pins
+
+Image tags live in `compose.yaml` and the Dockerfiles (Dependabot-tracked) and are copied into `IntegrationTestBase` and workflow `services:`. `scripts/check-image-pins.sh` fails CI if a copy differs; `--fix` rewrites the copies. Change an image tag in `compose.yaml`/the Dockerfile first, then run `scripts/check-image-pins.sh --fix`.
 
 ## Style
 
