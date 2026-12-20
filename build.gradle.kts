@@ -99,10 +99,11 @@ dependencies {
     implementation(libs.bundles.opentelemetry)
 
     // Transitive dependency bumps for CVE fixes. These packages are pulled in
-    // transitively (Netty via Ktor/Lettuce/R2DBC/OpenFGA, Jackson via the OpenFGA
-    // SDK, SCRAM via the Postgres driver) and are not used directly.
+    // transitively (Netty via Ktor/Lettuce/R2DBC/OpenFGA, Jackson 3 via the OpenFGA
+    // SDK, Jackson 2 via Cohort, SCRAM via the Postgres driver) and are not used directly.
     implementation(enforcedPlatform(libs.netty.bom))
     implementation(enforcedPlatform(libs.jackson.bom))
+    implementation(enforcedPlatform(libs.jackson3.bom))
     implementation(enforcedPlatform(libs.opentelemetry.bom))
     constraints {
         // GHSA-p9jg-fcr6-3mhf: SCRAM channel-binding auth downgrade (fixed > 3.2)
