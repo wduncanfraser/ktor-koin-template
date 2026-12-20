@@ -4,6 +4,8 @@ import com.example.authn.DiscordOAuthProvider
 import com.example.authn.OAuthProcessingException
 import com.example.authn.RedisSessionStorage
 import com.example.authn.SessionSummary
+import com.example.authn.consumeOAuthStateCookie
+import com.example.authn.setOAuthStateCookie
 import com.example.authn.UserSession
 import io.github.oshai.kotlinlogging.KotlinLogging
 import io.ktor.client.*
@@ -31,6 +33,8 @@ fun Application.configureSecurity(authConfig: AuthenticationConfig) {
     val redisConnection by inject<StatefulRedisConnection<String, String>>()
     val discordOAuthProvider by inject<DiscordOAuthProvider>()
     val sessionStorage = RedisSessionStorage(redisConnection)
+    // Cookies are marked Secure whenever the app is reached over https (inferred from the callback URL).
+    val secureCookies = authConfig.oAuth.callbackUrl.startsWith("https://")
 
     install(Sessions) {
         val secretSignKey = authConfig.sessionSigningKey.hexToByteArray()
@@ -85,7 +89,9 @@ fun Application.configureSecurity(authConfig: AuthenticationConfig) {
                     requestMethod = HttpMethod.Post,
                     clientId = authConfig.oAuth.clientId,
                     clientSecret = authConfig.oAuth.clientSecret,
-                    defaultScopes = listOf("identify")
+                    defaultScopes = listOf("identify"),
+                    onStateCreated = { call, state -> call.setOAuthStateCookie(state, secureCookies) },
+                    verifyState = { call, state -> call.consumeOAuthStateCookie(state, secureCookies) },
                 )
             }
             client = httpClient

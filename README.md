@@ -27,7 +27,7 @@ An opinionated Ktor template for async Kotlin web services. Encodes an API-first
 **Cache / Sessions**
 
 - Valkey 8.1 (Redis fork) via Lettuce
-- Session-based OAuth2 authentication (Discord provider); `GET /sessions` lists a user's sessions without their OAuth tokens
+- Session-based OAuth2 authentication (Discord provider); the OAuth `state` is bound to the browser with a short-lived cookie (login CSRF protection), and `GET /sessions` lists a user's sessions without their OAuth tokens
 
 **Authorization**
 
