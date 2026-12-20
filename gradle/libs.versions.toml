@@ -27,6 +27,7 @@ testcontainers = "2.0.5"
 # they are forced to patched versions via enforcedPlatform/constraints in
 # build.gradle.kts. Declared here so Dependabot keeps them updated going forward.
 jackson = "2.23.1"
+jackson3 = "3.2.4"
 netty = "4.2.22.Final"
 opentelemetry = "1.68.0"
 scram = "3.4"
@@ -92,6 +93,7 @@ testcontainers-postgresql = { module = "org.testcontainers:testcontainers-postgr
 
 # Transitive-only pins for CVE remediation (see the [versions] note above)
 jackson-bom = { module = "com.fasterxml.jackson:jackson-bom", version.ref = "jackson" }
+jackson3-bom = { module = "tools.jackson:jackson-bom", version.ref = "jackson3" }
 netty-bom = { module = "io.netty:netty-bom", version.ref = "netty" }
 opentelemetry-bom = { module = "io.opentelemetry:opentelemetry-bom", version.ref = "opentelemetry" }
 scram-client = { module = "com.ongres.scram:scram-client", version.ref = "scram" }

@@ -107,7 +107,7 @@ class TodoService(
         todoListId: UUID,
         todoForCreate: TodoForCreate,
     ): TodoServiceResult<Todo> = coroutineBinding {
-        todoForCreate.validate()
+        val _ = todoForCreate.validate()
             .mapError { TodoServiceError.ValidationFailed(it) }
             .bind()
         authorizationService.check(
@@ -139,7 +139,7 @@ class TodoService(
         todoListId: UUID,
         todoForUpdate: TodoForUpdate,
     ): TodoServiceResult<Todo> = coroutineBinding {
-        todoForUpdate.validate()
+        val _ = todoForUpdate.validate()
             .mapError { TodoServiceError.ValidationFailed(it) }
             .bind()
         authorizationService.check(
