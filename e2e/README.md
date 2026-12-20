@@ -24,8 +24,12 @@ any environment.
 
 Default configuration is for 500 virtual users running the full workload every second for 1 minute.
 
+Every request is authenticated, so the test needs a session cookie. Log in through `http://localhost:8080/login`,
+then copy the value of the `example-cookie-id` cookie from your browser (or whatever
+`AUTHENTICATION_SESSIONCOOKIENAME` is set to).
+
 Example:
 
 ```bash
-k6 run -e BASE_URL="http://localhost:8080/api/v1" load-test.ts
+k6 run -e BASE_URL="http://localhost:8080/api/v1" -e COOKIE="<session cookie value>" load-test.ts
 ```

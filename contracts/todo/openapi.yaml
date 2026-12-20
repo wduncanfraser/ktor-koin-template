@@ -3,7 +3,7 @@ openapi: 3.0.3
 info:
   version: 0.1.0
   title: Todo
-  description: Todo API for Ktor Template
+  description: Todo API for the service templates
 security:
 - SessionCookie: []
 servers:
