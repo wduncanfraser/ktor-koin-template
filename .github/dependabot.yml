@@ -38,6 +38,13 @@ updates:
     day: "saturday"
     time: "08:00"
     timezone: "America/Chicago"
+  ignore:
+  # Dependabot doesn't know which JDK releases are LTS and proposes every new
+  # major (e.g. non-LTS 27). Move between LTS releases deliberately.
+  - dependency-name: "eclipse-temurin"
+    update-types: ["version-update:semver-major"]
+  - dependency-name: "gradle"
+    update-types: ["version-update:semver-major"]
 - package-ecosystem: "docker-compose"
   directory: "/"
   schedule:
