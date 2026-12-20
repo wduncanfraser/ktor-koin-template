@@ -12,6 +12,7 @@ import dev.openfga.sdk.api.client.model.ClientReadRequest
 import dev.openfga.sdk.api.client.model.ClientTupleKey
 import dev.openfga.sdk.api.client.model.ClientTupleKeyWithoutCondition
 import dev.openfga.sdk.api.client.model.ClientWriteRequest
+import dev.openfga.sdk.api.client.model.ClientWriteStatus
 import dev.openfga.sdk.api.configuration.ClientCheckOptions
 import dev.openfga.sdk.api.configuration.ClientConfiguration
 import dev.openfga.sdk.api.configuration.ClientListObjectsOptions
@@ -219,6 +220,9 @@ class OpenFgaAuthorizationService(
         } catch (e: FgaValidationError) {
             logger.error(e) { "OpenFGA deleteAllTuplesFor failed for ${resource.toFgaObject()}" }
             Err(AuthorizationError.WriteFailed(e))
+        } catch (e: ChunkedDeleteFailedException) {
+            logger.error(e) { "OpenFGA deleteAllTuplesFor failed for ${resource.toFgaObject()}" }
+            Err(AuthorizationError.WriteFailed(e))
         }
     }
 
@@ -252,16 +256,28 @@ class OpenFgaAuthorizationService(
     /**
      * Deletes [keys] non-transactionally in chunks of [MAX_TUPLES_PER_WRITE] (OpenFGA caps a single
      * Write at that many tuples), ignoring already-missing tuples so a retry after a partial failure
-     * converges. Throws the OpenFGA SDK exceptions; the caller maps them to [AuthorizationError].
+     * converges. Throws the OpenFGA SDK exceptions, or [ChunkedDeleteFailedException] if any chunk
+     * failed; the caller maps them to [AuthorizationError].
+     *
+     * With transactions off, the SDK does not throw when a chunk fails (except for authentication
+     * errors): it marks that chunk's tuples `FAILURE` in an otherwise normal response. That response
+     * must be checked, or a failed chunk reads as success.
      */
     private suspend fun deleteKeysChunked(keys: List<ClientTupleKeyWithoutCondition>) {
         if (keys.isEmpty()) return
         val options = ClientWriteOptions()
             .authorizationModelId(authorizationModelId)
-            .disableTransactions(true)
+            .transactions(false)
             .transactionChunkSize(MAX_TUPLES_PER_WRITE)
             .onMissing(WriteRequestDeletes.OnMissingEnum.IGNORE)
-        client.write(ClientWriteRequest().deletes(keys), options).await()
+        val response = client.write(ClientWriteRequest().deletes(keys), options).await()
+        val failures = response.deletes.filter { it.status == ClientWriteStatus.FAILURE }
+        if (failures.isNotEmpty()) {
+            throw ChunkedDeleteFailedException(
+                "${failures.size} of ${keys.size} OpenFGA tuple deletes failed",
+                failures.first().error,
+            )
+        }
     }
 
     /**
@@ -301,6 +317,9 @@ class OpenFgaAuthorizationService(
     }
 
 }
+
+/** Some chunks of a non-transactional OpenFGA delete failed; [cause] is the first chunk's error. */
+private class ChunkedDeleteFailedException(message: String, cause: Throwable?) : RuntimeException(message, cause)
 
 /** A single OpenFGA Read filter — an object (full or type-only) with optional user/relation. */
 private data class ReadQuery(val objectRef: String, val user: String? = null, val relation: String? = null)
