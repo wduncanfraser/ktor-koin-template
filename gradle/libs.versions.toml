@@ -29,7 +29,7 @@ testcontainers = "2.0.5"
 jackson = "2.23.1"
 jackson3 = "3.2.4"
 netty = "4.2.22.Final"
-opentelemetry = "1.68.0"
+opentelemetry = "1.69.0"
 scram = "3.4"
 
 [libraries]
