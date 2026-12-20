@@ -145,6 +145,17 @@ dbmate new <name>      # Create a new migration file
 ./gradlew jooqCodegen  # Regenerate jOOQ classes from live DB schema (requires DB at localhost:5432)
 ```
 
+### Migrations image
+
+`db/Dockerfile` builds a **migrations image**: dbmate with `db/migrations/` baked in. Build and tag it alongside the service image so each release ships its schema changes as a versioned artifact, and run it before the new service version starts (a pre-deploy job, Helm hook or init container):
+
+```bash
+docker build -t todo-migrations db
+docker run --rm -e DATABASE_URL="postgres://user:pass@host:5432/todo" todo-migrations
+```
+
+By default it waits for the database, runs `dbmate migrate --strict` (applies pending migrations in order, never creates the database), runs as a non-root user, and skips the schema dump. Compose, CI and the integration tests all use this image, so its `FROM` line is the only place the dbmate version is pinned. Compose overrides it for development: it mounts the working tree's `db/` and writes `db/schema.sql` back after migrating.
+
 ## Testing
 
 **Unit tests** (`src/test/`) — Kotest FunSpec, no infrastructure needed:
@@ -222,5 +233,7 @@ CI runs in `.github/workflows/delivery.yml` (lint, tests, codegen verification, 
 Merges are serialized through a [Mergify](https://mergify.com/) merge queue (`.mergify.yml`): each PR is re-tested against the latest `main` before it lands, so concurrently-green PRs can't break `main` or drift `gradle.lockfile`. Dependabot PRs queue automatically once green; other PRs queue after one approval.
 
 Dependabot bumps `gradle/libs.versions.toml` but not `gradle.lockfile`, so `.github/workflows/dependabot-lockfile.yml` regenerates the lockfile on Dependabot PRs and commits it back.
+
+Container images are pinned in `compose.yaml` and the Dockerfiles, which Dependabot updates, and copied into the integration tests (`IntegrationTestBase`) and the workflow's `services:`, which it can't see. `scripts/check-image-pins.sh` fails CI (`lint-image-pins`) when a copy's tag differs; on Dependabot PRs the same workflow runs it with `--fix` to update the copies, so CI tests the new image.
 
 **Forking this template:** the merge queue requires the Mergify GitHub App to be installed on your repo — install it from the [GitHub Marketplace](https://github.com/marketplace/mergify) and grant it access. Without it, `.mergify.yml` is inert and PRs merge manually.
