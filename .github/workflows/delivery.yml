@@ -146,6 +146,7 @@ jobs:
     permissions:
       contents: read
 
+    # Images here aren't tracked by Dependabot: keep them in step with compose.yaml.
     services:
       postgres:
         image: postgres:18-alpine
@@ -177,7 +178,7 @@ jobs:
           docker run --rm --network host \
             -v "$PWD/db":/db \
             -e DATABASE_URL="postgres://postgres:admin@localhost:5432/todo?sslmode=disable" \
-            ghcr.io/amacneil/dbmate up
+            ghcr.io/amacneil/dbmate:2.39 up
 
       - name: Setup JDK
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
