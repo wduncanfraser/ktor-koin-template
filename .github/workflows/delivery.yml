@@ -239,8 +239,8 @@ jobs:
         - image: service
           context: .
           tag: ktor-koin-template:latest
-          # Matches the category main has always uploaded under, so existing alerts carry over.
-          sarif-category: .github/workflows/delivery.yml:docker-build
+          # Code scanning categories follow trivy/<image>, the same in every template.
+          sarif-category: trivy/service
           # The default buildx GHA cache scope, so the existing warm cache keeps being used. The
           # Dockerfile's `cache` stage downloads every dependency from Maven Central, which rate-limits
           # shared CI egress (HTTP 429); with mode=max that stage is cached and only rebuilt when the
@@ -249,7 +249,7 @@ jobs:
         - image: migrations
           context: db
           tag: ktor-koin-template-migrations:latest
-          sarif-category: .github/workflows/delivery.yml:docker-build/migrations
+          sarif-category: trivy/migrations
           cache-scope: migrations
 
     steps:
