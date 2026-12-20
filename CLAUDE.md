@@ -74,7 +74,7 @@ Core types (`core/authorization/`):
 - **`AuthorizationTuple`** — `UserRelation` (user → resource, e.g. owner) or `ResourceRelation` (resource → resource, e.g. a todo's `parent_list` link).
 - **`AuthorizationError`** — `NotFound` (404, no access at all) vs `Forbidden` (403, can view but lacks the specific permission); `check` distinguishes these by falling back to a `CAN_READ` check. `CheckFailed`/`WriteFailed` are infrastructure failures, not permission outcomes.
 
-Service methods `check` before reading or mutating (check first, then hit the DB), and bind `writeTuples`/`deleteTuples` into the surrounding `resultTransactionCoroutine` so a failed tuple write rolls back the whole operation — a resource is never left committed without its ownership tuple.
+Service methods validate and `check` *before* opening the transaction (`coroutineBinding { validate; check; ctx.resultTransactionCoroutine { ... }.bind() }`), so a slow OpenFGA call never holds a pooled DB connection. `writeTuples`/`deleteTuples` are bound *inside* the `resultTransactionCoroutine` so a failed tuple write rolls back the whole operation — a resource is never left committed without its ownership tuple.
 
 ### Testing
 
