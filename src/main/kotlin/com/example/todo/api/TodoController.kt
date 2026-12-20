@@ -1,5 +1,6 @@
 package com.example.todo.api
 
+import com.example.core.api.PageParameters
 import com.example.core.api.ProblemDetailsDefaults
 import com.example.core.api.exceptions.ProblemDetailsException
 import com.example.core.api.extensions.requirePrincipal
@@ -27,15 +28,14 @@ class TodoController(
         call: TypedApplicationCall<ListTodosResponseContract>,
     ) {
         val userId = call.requirePrincipal().userId
-        val result = todoService.listAllTodos(userId, pageSize ?: DEFAULT_PAGE_SIZE, page ?: 1, completed)
+        val paging = PageParameters.resolve(pageSize, page)
+        val result = todoService.listAllTodos(userId, paging.pageSize, paging.page, completed)
             .map(TodoContractMapper::toContract)
             .getOrThrow(::mapErrorToException)
         call.respondTyped(result)
     }
 
     companion object {
-        private const val DEFAULT_PAGE_SIZE = 20
-
         // internal (not private): TodoListController's todo sub-resource endpoints reuse this
         // directly rather than keeping a second, identical copy — both map the exact same
         // TodoServiceError shape. If TodoListController's needs ever diverge, split it back into
