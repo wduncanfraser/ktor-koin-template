@@ -1,6 +1,7 @@
 package com.example.core.authorization
 
 import com.example.IntegrationTestBase
+import com.example.IntegrationTestBase.Companion.OPENFGA_IMAGE
 import com.example.config.OpenFgaConfig
 import com.github.michaelbull.result.getError
 import io.kotest.matchers.collections.shouldContainExactly
@@ -47,7 +48,7 @@ class OpenFgaAuthorizationServiceIntegrationTest : IntegrationTestBase({
         // A dedicated OpenFGA that accepts only one tuple per Write, so the service's two-tuple
         // delete chunk for the list's parent links is rejected. That is the kind of failure the
         // OpenFGA SDK's non-transactional write reports as a per-tuple FAILURE instead of throwing.
-        GenericContainer("openfga/openfga:latest").apply {
+        GenericContainer(OPENFGA_IMAGE).apply {
             withCommand("run")
             withEnv("OPENFGA_MAX_TUPLES_PER_WRITE", "1")
             withExposedPorts(OPENFGA_PORT)
