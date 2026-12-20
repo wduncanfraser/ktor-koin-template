@@ -16,6 +16,13 @@ updates:
     time: "08:00"
     timezone: "America/Chicago"
   open-pull-requests-limit: 20
+  groups:
+    # The instrumentation artifacts are built against a specific OpenTelemetry core
+    # release; updating either one alone can break at runtime (AbstractMethodError).
+    opentelemetry:
+      patterns:
+      - "io.opentelemetry:*"
+      - "io.opentelemetry.instrumentation:*"
 - package-ecosystem: "docker"
   directory: "/"
   schedule:
