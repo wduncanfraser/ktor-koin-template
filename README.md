@@ -219,7 +219,7 @@ After changing the contract source files, run `./contracts/build.sh` to rebundle
 
 CI runs in `.github/workflows/delivery.yml` (lint, tests, codegen verification, Docker build + Trivy scan), gated by the `required-pr-checks` status.
 
-Merges are serialized through a [Mergify](https://mergify.com/) merge queue (`.mergify.yml`): each PR is re-tested against the latest `main` before it lands, so concurrently-green PRs can't break `main` or drift `gradle.lockfile`. Dependabot PRs queue automatically once green; other PRs queue after one approval.
+Merges are serialized through a [Mergify](https://mergify.com/) merge queue (`.mergify.yml`): each PR is re-tested against the latest `main` before it lands, so concurrently-green PRs can't break `main` or drift `gradle.lockfile`. Dependabot PRs that state a patch or minor update queue automatically once green; major updates, updates without that metadata (such as `docker-compose` image bumps) and all other PRs are queued manually with `@mergifyio queue`.
 
 Dependabot bumps `gradle/libs.versions.toml` but not `gradle.lockfile`, so `.github/workflows/dependabot-lockfile.yml` regenerates the lockfile on Dependabot PRs and commits it back.
 
