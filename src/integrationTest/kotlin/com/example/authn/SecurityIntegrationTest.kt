@@ -1,6 +1,9 @@
 package com.example.authn
 
 import com.example.IntegrationTestBase
+import com.example.core.api.ProblemDetailsDefaults
+import com.example.generated.api.models.ProblemDetailsContract
+import io.ktor.client.call.body
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
@@ -41,6 +44,7 @@ class SecurityIntegrationTest : IntegrationTestBase({
             }
 
             response.status shouldBe HttpStatusCode.Unauthorized
+            response.shouldBeUnauthorizedProblem()
             response.setCookie().none { it.name == TEST_SESSION_COOKIE_NAME && it.value.isNotEmpty() } shouldBe true
         }
 
@@ -54,6 +58,7 @@ class SecurityIntegrationTest : IntegrationTestBase({
             }
 
             response.status shouldBe HttpStatusCode.Unauthorized
+            response.shouldBeUnauthorizedProblem()
             response.setCookie().single { it.name == "oauth_state" }.value shouldBe ""
         }
     }
@@ -78,3 +83,11 @@ class SecurityIntegrationTest : IntegrationTestBase({
         }
     }
 })
+
+private suspend fun HttpResponse.shouldBeUnauthorizedProblem() {
+    contentType()?.withoutParameters() shouldBe ContentType.Application.ProblemJson
+    val problem = body<ProblemDetailsContract>()
+    problem.type shouldBe ProblemDetailsDefaults.Unauthorized.TYPE
+    problem.status shouldBe HttpStatusCode.Unauthorized.value
+    problem.detail shouldBe ProblemDetailsDefaults.Unauthorized.MESSAGE
+}
