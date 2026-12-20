@@ -19,7 +19,7 @@ WORKDIR /home/gradle/src
 RUN gradle buildFatJar --no-daemon
 
 # Stage 3: Create the Runtime Image
-FROM eclipse-temurin:25.0.5.1_2-jre-alpine AS runtime
+FROM eclipse-temurin:27.0.1.1_4-jre-alpine AS runtime
 ARG SERVICE_USER
 RUN addgroup --system ${SERVICE_USER} && \
   adduser --system --shell /bin/false -G ${SERVICE_USER} ${SERVICE_USER}
