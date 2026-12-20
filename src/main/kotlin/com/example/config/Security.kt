@@ -95,6 +95,10 @@ fun Application.configureSecurity(authConfig: AuthenticationConfig) {
                 )
             }
             client = httpClient
+            // A failed callback (state missing or mismatched, failed token exchange) would otherwise get
+            // Ktor's empty 401. Route it through StatusPages' OAuthProcessingException handler instead, which
+            // logs it and responds with an RFC 9457 401.
+            fallback = { cause -> oauthCallbackFailed(cause) }
         }
     }
 
@@ -127,6 +131,9 @@ fun Application.configureSecurity(authConfig: AuthenticationConfig) {
         }
     }
 }
+
+private fun oauthCallbackFailed(cause: AuthenticationFailedCause.Error): Nothing =
+    throw OAuthProcessingException("OAuth callback failed: ${cause.message}")
 
 @Serializable
 data class AuthenticationConfig(
