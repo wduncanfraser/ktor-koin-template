@@ -155,12 +155,19 @@ abstract class IntegrationTestBase(body: IntegrationTestBase.() -> Unit = {}) : 
         private val DATABASE_TABLES = listOf("todo", "todo_list")
         private const val REDIS_PORT = 6379
         private const val OPENFGA_PORT = 8080
+
+        // Same images as compose.yaml; Dependabot updates compose.yaml but can't see these strings.
+        const val POSTGRES_IMAGE = "postgres:18-alpine"
+        const val VALKEY_IMAGE = "valkey/valkey:8.1-alpine"
+        const val OPENFGA_IMAGE = "openfga/openfga:v1.23.1"
+        const val OPENFGA_CLI_IMAGE = "openfga/cli:v0.9.0"
+        const val DBMATE_IMAGE = "ghcr.io/amacneil/dbmate:2.39"
         const val TEST_SESSION_SIGNING_KEY = "0101010101010101010101010101010101010101010101010101010101010101"
         const val TEST_SESSION_COOKIE_NAME = "test-session-cookie"
 
         val testNetwork: Network = Network.newNetwork()
 
-        val postgres = PostgreSQLContainer("postgres:18-alpine").apply {
+        val postgres = PostgreSQLContainer(POSTGRES_IMAGE).apply {
             withNetwork(testNetwork)
             withNetworkAliases("db")
             withDatabaseName("todo")
@@ -168,12 +175,12 @@ abstract class IntegrationTestBase(body: IntegrationTestBase.() -> Unit = {}) : 
             withPassword("todo")
         }
 
-        val valkey = GenericContainer("valkey/valkey:8.1-alpine").apply {
+        val valkey = GenericContainer(VALKEY_IMAGE).apply {
             withExposedPorts(REDIS_PORT)
             waitingFor(Wait.forListeningPort())
         }
 
-        val openfga = GenericContainer("openfga/openfga:latest").apply {
+        val openfga = GenericContainer(OPENFGA_IMAGE).apply {
             withNetwork(testNetwork)
             withNetworkAliases("openfga")
             withCommand("run")
@@ -181,7 +188,7 @@ abstract class IntegrationTestBase(body: IntegrationTestBase.() -> Unit = {}) : 
             waitingFor(Wait.forHttp("/healthz").forPort(OPENFGA_PORT))
         }
 
-        val fgaProvision = GenericContainer("openfga/cli:latest").apply {
+        val fgaProvision = GenericContainer(OPENFGA_CLI_IMAGE).apply {
             withNetwork(testNetwork)
             withCopyToContainer(
                 MountableFile.forHostPath("${System.getProperty("user.dir")}/fga"),
@@ -197,7 +204,7 @@ abstract class IntegrationTestBase(body: IntegrationTestBase.() -> Unit = {}) : 
         }
 
         // Run dbmate migrations using the internal docker network address
-        val dbmate = GenericContainer("ghcr.io/amacneil/dbmate:2.30").apply {
+        val dbmate = GenericContainer(DBMATE_IMAGE).apply {
             withNetwork(testNetwork)
             withEnv("DATABASE_URL", "postgresql://db:5432/todo?sslmode=disable")
             withEnv("PGUSER", postgres.username)

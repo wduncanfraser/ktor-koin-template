@@ -23,7 +23,22 @@ updates:
       patterns:
       - "io.opentelemetry:*"
       - "io.opentelemetry.instrumentation:*"
+  ignore:
+  # The newest instrumentation release (2.34.0-alpha) is built on core 1.68.0, and core 1.69
+  # fails against it. Remove this once an instrumentation release built on 1.69+ ships, so the
+  # group can move both together.
+  - dependency-name: "io.opentelemetry:*"
+    versions: [">= 1.69.0"]
 - package-ecosystem: "docker"
+  directories:
+  - "/"
+  - "/fga/provision"
+  schedule:
+    interval: "weekly"
+    day: "saturday"
+    time: "08:00"
+    timezone: "America/Chicago"
+- package-ecosystem: "docker-compose"
   directory: "/"
   schedule:
     interval: "weekly"
