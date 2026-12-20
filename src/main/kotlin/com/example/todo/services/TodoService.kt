@@ -230,12 +230,12 @@ class TodoService(
     }
 }
 
-sealed class TodoServiceError {
-    data class TodoNotFound(val id: UUID) : TodoServiceError()
-    data class TodoListNotFound(val id: UUID) : TodoServiceError()
-    data class ValidationFailed(val errors: ValidationErrors) : TodoServiceError()
-    data class Forbidden(val resource: AuthorizationResource, val permission: Permission) : TodoServiceError()
-    data class UnhandledServiceError(val t: Throwable?) : TodoServiceError()
+sealed interface TodoServiceError {
+    data class TodoNotFound(val id: UUID) : TodoServiceError
+    data class TodoListNotFound(val id: UUID) : TodoServiceError
+    data class ValidationFailed(val errors: ValidationErrors) : TodoServiceError
+    data class Forbidden(val resource: AuthorizationResource, val permission: Permission) : TodoServiceError
+    data class UnhandledServiceError(val t: Throwable?) : TodoServiceError
 }
 
 typealias TodoServiceResult<T> = Result<T, TodoServiceError>

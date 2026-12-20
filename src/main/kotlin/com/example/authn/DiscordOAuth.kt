@@ -38,13 +38,16 @@ class DiscordOAuthProvider(
     }
 
     suspend fun refreshSession(session: UserSession, clientId: String, clientSecret: String): UserSession {
+        val refreshToken = requireNotNull(session.refreshToken) {
+            "Session for userId=${session.userId} has no refresh token"
+        }
         @Suppress("TooGenericExceptionCaught")
         return try {
             val tokenResponse = httpClient.submitForm(
                 url = "https://discord.com/api/oauth2/token",
                 formParameters = Parameters.build {
                     append("grant_type", "refresh_token")
-                    append("refresh_token", session.refreshToken!!)
+                    append("refresh_token", refreshToken)
                     append("client_id", clientId)
                     append("client_secret", clientSecret)
                 },

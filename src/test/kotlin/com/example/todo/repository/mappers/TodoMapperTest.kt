@@ -3,6 +3,7 @@ package com.example.todo.repository.mappers
 import com.example.generated.db.tables.records.TodoRecord
 import com.example.todo.domain.TodoForSave
 import io.kotest.assertions.assertSoftly
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 import java.time.Instant as JavaInstant
@@ -57,6 +58,21 @@ class TodoMapperTest : FunSpec({
             val result = TodoMapper.toDomain(record)
 
             result.completedAt shouldBe completedAt.toKotlinInstant()
+        }
+        test("throws naming the column when a NOT NULL column is null") {
+            val record = TodoRecord(
+                id = UUID.randomUUID(),
+                name = "Buy milk",
+                completedAt = null,
+                todoListId = null,
+                createdByUserId = "test-user",
+                createdAt = fixedInstant,
+                updatedAt = fixedInstant,
+            )
+
+            shouldThrow<IllegalStateException> {
+                TodoMapper.toDomain(record)
+            }.message shouldBe "todo.todo_list_id is null"
         }
     }
 

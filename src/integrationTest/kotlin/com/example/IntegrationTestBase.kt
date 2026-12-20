@@ -43,6 +43,8 @@ import java.util.UUID
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 
+// Must stay abstract: Kotest discovers concrete Spec subclasses and would run the base class itself.
+@Suppress("AbstractClassCanBeConcreteClass")
 abstract class IntegrationTestBase(body: IntegrationTestBase.() -> Unit = {}) : FunSpec() {
     private lateinit var testApp: TestApplication
 
@@ -246,14 +248,14 @@ abstract class IntegrationTestBase(body: IntegrationTestBase.() -> Unit = {}) : 
             userId = "test-user-id",
             accessToken = "test-access-token",
             refreshToken = null,
-            expiration = Clock.System.now().plus(7.days),
+            expiration = Clock.System.now() + 7.days,
         )
 
         fun secondTestSession() = UserSession(
             userId = "test-user-id-2",
             accessToken = "test-access-token-2",
             refreshToken = null,
-            expiration = Clock.System.now().plus(7.days),
+            expiration = Clock.System.now() + 7.days,
         )
     }
 }

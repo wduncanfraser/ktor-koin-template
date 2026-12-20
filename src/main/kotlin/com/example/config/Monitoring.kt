@@ -42,6 +42,9 @@ fun Application.configureMonitoring() {
     }
 
     // Health checks for health endpoint
+    // Cohort runs the checks periodically in the background; the default pool is the right home for
+    // that and nothing needs to swap it out.
+    @Suppress("InjectDispatcher")
     val healthChecks = HealthCheckRegistry(Dispatchers.Default) {
         // Alert if we have no open R2DBC pool connections
         register(ConnectionPoolMinAllocated(pool, 1))
