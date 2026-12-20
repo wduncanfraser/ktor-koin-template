@@ -241,11 +241,10 @@ jobs:
           tag: ktor-koin-template:latest
           # Code scanning categories follow trivy/<image>, the same in every template.
           sarif-category: trivy/service
-          # The default buildx GHA cache scope, so the existing warm cache keeps being used. The
-          # Dockerfile's `cache` stage downloads every dependency from Maven Central, which rate-limits
-          # shared CI egress (HTTP 429); with mode=max that stage is cached and only rebuilt when the
-          # Gradle build files or lockfile change.
-          cache-scope: buildkit
+          # The Dockerfile's `cache` stage downloads every dependency from Maven Central, which
+          # rate-limits shared CI egress (HTTP 429); with mode=max that stage is cached and only
+          # rebuilt when the Gradle build files or lockfile change.
+          cache-scope: service
         - image: migrations
           context: db
           tag: ktor-koin-template-migrations:latest
@@ -265,7 +264,8 @@ jobs:
         push: false
         load: true             # export to local daemon so Trivy can scan it
         tags: ${{ matrix.tag }}
-        # Each image needs its own cache scope, or the two entries overwrite each other's cache.
+        # Each image needs its own named scope: entries sharing one (including the unnamed default,
+        # buildkit) overwrite each other's cache.
         cache-from: type=gha,scope=${{ matrix.cache-scope }}
         cache-to: type=gha,mode=max,scope=${{ matrix.cache-scope }}
 
