@@ -12,6 +12,7 @@ import io.ktor.server.plugins.BadRequestException
 import io.ktor.server.plugins.MissingRequestParameterException
 import io.ktor.server.plugins.ParameterConversionException
 import io.ktor.server.request.receive
+import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.`get`
 import io.ktor.server.routing.delete
@@ -28,10 +29,8 @@ public interface TodoListsController {
   /**
    * List all todo lists
    *
-   * Route is expected to respond with
-   * [com.example.generated.api.models.ListTodoListsResponseContract].
-   * Use [com.example.generated.api.controllers.TypedApplicationCall.respondTyped] to send the
-   * response.
+   * Route is expected to respond with [com.example.generated.api.models.ListTodoListsResponseContract].
+   * Use [com.example.generated.api.controllers.TypedApplicationCall.respondTyped] to send the response.
    *
    * @param pageSize The number of items to return in a single request.
    * @param page The page number of results to return.
@@ -47,34 +46,29 @@ public interface TodoListsController {
    * Create a todo list
    *
    * Route is expected to respond with [com.example.generated.api.models.TodoListResponseContract].
-   * Use [com.example.generated.api.controllers.TypedApplicationCall.respondTyped] to send the
-   * response.
+   * Use [com.example.generated.api.controllers.TypedApplicationCall.respondTyped] to send the response.
    *
    * @param createTodoListRequest The request body for creating a Todo list.
    * @param call Decorated ApplicationCall with additional typed respond methods
    */
-  public suspend fun createTodoList(createTodoListRequest: CreateTodoListRequestContract,
-      call: TypedApplicationCall<TodoListResponseContract>)
+  public suspend fun createTodoList(createTodoListRequest: CreateTodoListRequestContract, call: TypedApplicationCall<TodoListResponseContract>)
 
   /**
    * Get a todo list
    *
    * Route is expected to respond with [com.example.generated.api.models.TodoListResponseContract].
-   * Use [com.example.generated.api.controllers.TypedApplicationCall.respondTyped] to send the
-   * response.
+   * Use [com.example.generated.api.controllers.TypedApplicationCall.respondTyped] to send the response.
    *
    * @param listId The unique identifier of the Todo list.
    * @param call Decorated ApplicationCall with additional typed respond methods
    */
-  public suspend fun getTodoList(listId: String,
-      call: TypedApplicationCall<TodoListResponseContract>)
+  public suspend fun getTodoList(listId: String, call: TypedApplicationCall<TodoListResponseContract>)
 
   /**
    * Update a todo list
    *
    * Route is expected to respond with [com.example.generated.api.models.TodoListResponseContract].
-   * Use [com.example.generated.api.controllers.TypedApplicationCall.respondTyped] to send the
-   * response.
+   * Use [com.example.generated.api.controllers.TypedApplicationCall.respondTyped] to send the response.
    *
    * @param updateTodoListRequest The request body for updating a Todo list.
    * @param listId The unique identifier of the Todo list.
@@ -90,7 +84,7 @@ public interface TodoListsController {
    * Delete a todo list
    *
    * Route is expected to respond with status 204.
-   * Use [io.ktor.server.response.respond] to send the response.
+   * Use [respond] to send the response.
    *
    * @param listId The unique identifier of the Todo list.
    * @param call The Ktor application call
@@ -139,16 +133,14 @@ public interface TodoListsController {
      * Throws:
      *   ParameterConversionException - when conversion from String to R fails
      */
-    private inline fun <reified R : Any> Parameters.getTyped(name: String,
-        conversionService: ConversionService = DefaultConversionService): R? {
+    private inline fun <reified R : Any> Parameters.getTyped(name: String, conversionService: ConversionService = DefaultConversionService): R? {
       val values = getAll(name) ?: return null
       val typeInfo = typeInfo<R>()
       return try {
           @Suppress("UNCHECKED_CAST")
           conversionService.fromValues(values, typeInfo) as R
       } catch (cause: Exception) {
-          throw ParameterConversionException(name, typeInfo.type.simpleName ?:
-          typeInfo.type.toString(), cause)
+          throw ParameterConversionException(name, typeInfo.type.simpleName ?: typeInfo.type.toString(), cause)
       }
     }
 
@@ -160,16 +152,14 @@ public interface TodoListsController {
      *   MissingRequestParameterException - when parameter is missing
      *   ParameterConversionException - when conversion from String to R fails
      */
-    private inline fun <reified R : Any> Parameters.getTypedOrFail(name: String,
-        conversionService: ConversionService = DefaultConversionService): R {
+    private inline fun <reified R : Any> Parameters.getTypedOrFail(name: String, conversionService: ConversionService = DefaultConversionService): R {
       val values = getAll(name) ?: throw MissingRequestParameterException(name)
       val typeInfo = typeInfo<R>()
       return try {
           @Suppress("UNCHECKED_CAST")
           conversionService.fromValues(values, typeInfo) as R
       } catch (cause: Exception) {
-          throw ParameterConversionException(name, typeInfo.type.simpleName ?:
-          typeInfo.type.toString(), cause)
+          throw ParameterConversionException(name, typeInfo.type.simpleName ?: typeInfo.type.toString(), cause)
       }
     }
 
@@ -179,7 +169,6 @@ public interface TodoListsController {
      * Throws:
      *   BadRequestException - when the name is not present
      */
-    private fun Headers.getOrFail(name: String): String = this[name] ?: throw
-        BadRequestException("Header " + name + " is required")
+    private fun Headers.getOrFail(name: String): String = this[name] ?: throw BadRequestException("Header " + name + " is required")
   }
 }
