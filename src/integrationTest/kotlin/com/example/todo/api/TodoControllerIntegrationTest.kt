@@ -7,6 +7,7 @@ import com.example.core.authorization.AuthorizationTuple
 import com.example.generated.api.models.CreateTodoListRequestContract
 import com.example.generated.api.models.CreateTodoRequestContract
 import com.example.generated.api.models.ListTodosResponseContract
+import com.example.generated.api.models.ProblemDetailsContract
 import com.example.generated.api.models.TodoListResponseContract
 import com.example.generated.api.models.TodoResponseContract
 import com.example.generated.api.models.UpdateTodoRequestContract
@@ -177,6 +178,22 @@ class TodoControllerIntegrationTest : IntegrationTestBase({
                 pagination.page shouldBe 1
                 pagination.totalRows shouldBe 3
                 pagination.totalPages shouldBe 3
+            }
+        }
+
+        test("returns 400 for out-of-range paging, on both list endpoints") {
+            val client = createAuthenticatedTestClient()
+            val list = client.post(todoListsUrl()) {
+                contentType(ContentType.Application.Json)
+                setBody(CreateTodoListRequestContract(name = "My List"))
+            }.body<TodoListResponseContract>()
+
+            listOf(TODOS_URL, todoUrl(list.id)).forEach { url ->
+                listOf("pageSize" to "0", "pageSize" to "101", "page" to "0").forEach { (name, value) ->
+                    val response = client.get(url) { parameter(name, value) }
+                    response.status shouldBe HttpStatusCode.BadRequest
+                    response.body<ProblemDetailsContract>().type shouldBe "https://example.com/errors/bad-request"
+                }
             }
         }
 

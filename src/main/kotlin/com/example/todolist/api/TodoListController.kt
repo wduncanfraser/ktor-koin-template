@@ -1,5 +1,6 @@
 package com.example.todolist.api
 
+import com.example.core.api.PageParameters
 import com.example.core.api.ProblemDetailsDefaults
 import com.example.core.api.exceptions.ProblemDetailsException
 import com.example.core.api.extensions.requirePrincipal
@@ -46,7 +47,8 @@ class TodoListController(
         call: TypedApplicationCall<ListTodoListsResponseContract>,
     ) {
         val userId = call.requirePrincipal().userId
-        val result = todoListService.listTodoLists(userId, pageSize ?: DEFAULT_PAGE_SIZE, page ?: 1)
+        val paging = PageParameters.resolve(pageSize, page)
+        val result = todoListService.listTodoLists(userId, paging.pageSize, paging.page)
             .map(TodoListContractMapper::toContract)
             .getOrThrow(::mapListErrorToException)
         call.respondTyped(result)
@@ -105,7 +107,8 @@ class TodoListController(
     ) {
         val userId = call.requirePrincipal().userId
         val listUuid = TodoListIdMapper.toDomain(listId)
-        val result = todoService.listTodos(userId, listUuid, pageSize ?: DEFAULT_PAGE_SIZE, page ?: 1, completed)
+        val paging = PageParameters.resolve(pageSize, page)
+        val result = todoService.listTodos(userId, listUuid, paging.pageSize, paging.page, completed)
             .map(TodoContractMapper::toContract)
             .getOrThrow(TodoController::mapErrorToException)
         call.respondTyped(result)
@@ -164,8 +167,6 @@ class TodoListController(
     }
 
     companion object {
-        private const val DEFAULT_PAGE_SIZE = 20
-
         private fun mapListErrorToException(error: TodoListServiceError): Throwable = when (error) {
             is TodoListServiceError.TodoListNotFound -> ProblemDetailsException(
                 type = ProblemDetailsDefaults.NotFound.TYPE,

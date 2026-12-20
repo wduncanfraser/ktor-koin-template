@@ -1,0 +1,80 @@
+package com.example.authn
+
+import com.example.IntegrationTestBase
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
+import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
+import io.kotest.matchers.string.shouldStartWith
+import io.ktor.client.request.*
+import io.ktor.client.statement.*
+import io.ktor.http.*
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import java.util.UUID
+
+class SecurityIntegrationTest : IntegrationTestBase({
+    context("OAuth state") {
+        test("/login issues a state and binds it to the browser with a cookie") {
+            val client = createTestClient { followRedirects = false }
+
+            val response = client.get("/login")
+
+            response.status shouldBe HttpStatusCode.Found
+            val location = Url(response.headers[HttpHeaders.Location]!!)
+            location.toString() shouldStartWith "https://discord.com/oauth2/authorize"
+            val state = location.parameters["state"]
+            state shouldNotBe null
+            val cookie = response.setCookie().single { it.name == "oauth_state" }
+            cookie.value shouldBe state
+            cookie.httpOnly shouldBe true
+            cookie.extensions["SameSite"] shouldBe "Lax"
+        }
+
+        test("/callback rejects a state with no matching cookie, before any token exchange") {
+            val client = createTestClient { followRedirects = false }
+
+            val response = client.get("/callback") {
+                parameter("code", "attacker-code")
+                parameter("state", "attacker-state")
+            }
+
+            response.status shouldBe HttpStatusCode.Unauthorized
+            response.setCookie().none { it.name == TEST_SESSION_COOKIE_NAME && it.value.isNotEmpty() } shouldBe true
+        }
+
+        test("/callback rejects a state that doesn't match this browser's cookie") {
+            val client = createTestClient { followRedirects = false }
+
+            val response = client.get("/callback") {
+                parameter("code", "attacker-code")
+                parameter("state", "attacker-state")
+                header(HttpHeaders.Cookie, "oauth_state=victim-state")
+            }
+
+            response.status shouldBe HttpStatusCode.Unauthorized
+            response.setCookie().single { it.name == "oauth_state" }.value shouldBe ""
+        }
+    }
+
+    context("GET /sessions") {
+        test("lists the caller's sessions without OAuth tokens") {
+            // Valkey isn't flushed between tests, so use a user no other test signs in as.
+            val userId = "sessions-user-${UUID.randomUUID()}"
+            val client = createAuthenticatedTestClient(defaultTestSession().copy(userId = userId))
+
+            val response = client.get("/sessions")
+
+            response.status shouldBe HttpStatusCode.OK
+            val body = response.bodyAsText()
+            body shouldNotContain "accessToken"
+            body shouldNotContain "refreshToken"
+            body shouldNotContain "test-access-token"
+            val sessions = Json.parseToJsonElement(body).jsonArray
+            sessions.size shouldBe 1
+            sessions.single().jsonObject.keys shouldBe setOf("userId", "expiration")
+            body shouldContain userId
+        }
+    }
+})

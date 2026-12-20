@@ -29,6 +29,9 @@ private val logger = KotlinLogging.logger {}
  * [AuthorizationResource.TodoList], while operations on an existing todo ([getTodo], [updateTodo],
  * [deleteTodo]) check against the specific [AuthorizationResource.Todo]. Callers (controllers) do
  * not perform their own checks.
+ *
+ * Checks run *before* the DB transaction opens, so a slow OpenFGA call never holds a pooled
+ * connection; tuple writes/deletes still run *inside* it so a failed write rolls the row change back.
  */
 class TodoService(
     private val ctx: DSLContext,
@@ -60,7 +63,8 @@ class TodoService(
     }
 
     /**
-     * Runs in a transaction to ensure list and count are consistent.
+     * Checks access before opening the transaction; the transaction exists only so the count and
+     * paged-select queries see one consistent snapshot.
      */
     suspend fun listTodos(
         userId: String,
@@ -68,15 +72,17 @@ class TodoService(
         pageSize: Int,
         page: Int,
         completed: Boolean? = null,
-    ): TodoServiceResult<Page<Todo>> = ctx.resultTransactionCoroutine { c ->
-        coroutineBinding {
-            authorizationService.check(userId, Permission.Common.CAN_READ, AuthorizationResource.TodoList(todoListId))
-                .mapError { it.toServiceError(TodoServiceError.TodoListNotFound(todoListId)) }
-                .bind()
-            todoRepository.list(c.dsl(), todoListId, pageSize, page, completed)
-                .mapError { it.toServiceError() }
-                .bind()
-        }
+    ): TodoServiceResult<Page<Todo>> = coroutineBinding {
+        authorizationService.check(userId, Permission.Common.CAN_READ, AuthorizationResource.TodoList(todoListId))
+            .mapError { it.toServiceError(TodoServiceError.TodoListNotFound(todoListId)) }
+            .bind()
+        ctx.resultTransactionCoroutine { c ->
+            coroutineBinding {
+                todoRepository.list(c.dsl(), todoListId, pageSize, page, completed)
+                    .mapError { it.toServiceError() }
+                    .bind()
+            }
+        }.bind()
     }
 
     /**
@@ -100,27 +106,29 @@ class TodoService(
         userId: String,
         todoListId: UUID,
         todoForCreate: TodoForCreate,
-    ): TodoServiceResult<Todo> = ctx.resultTransactionCoroutine { c ->
-        coroutineBinding {
-            todoForCreate.validate()
-                .mapError { TodoServiceError.ValidationFailed(it) }
-                .bind()
-            authorizationService.check(
-                userId, Permission.Common.CAN_WRITE, AuthorizationResource.TodoList(todoListId),
-            )
-                .mapError { it.toServiceError(TodoServiceError.TodoListNotFound(todoListId)) }
-                .bind()
-            val todo = todoForCreate.toPersistenceModel(todoListId, userId)
-            val savedTodo = todoRepository.upsert(c, todo).mapError { it.toServiceError() }.bind()
-            authorizationService.writeTuples(listOf(
-                AuthorizationTuple.ResourceRelation(
-                    child = AuthorizationResource.Todo(savedTodo.id, todoListId),
-                    relation = "parent_list",
-                    parent = AuthorizationResource.TodoList(todoListId),
-                )
-            )).mapError { it.toServiceError() }.bind()
-            savedTodo
-        }
+    ): TodoServiceResult<Todo> = coroutineBinding {
+        todoForCreate.validate()
+            .mapError { TodoServiceError.ValidationFailed(it) }
+            .bind()
+        authorizationService.check(
+            userId, Permission.Common.CAN_WRITE, AuthorizationResource.TodoList(todoListId),
+        )
+            .mapError { it.toServiceError(TodoServiceError.TodoListNotFound(todoListId)) }
+            .bind()
+        ctx.resultTransactionCoroutine { c ->
+            coroutineBinding {
+                val todo = todoForCreate.toPersistenceModel(todoListId, userId)
+                val savedTodo = todoRepository.upsert(c, todo).mapError { it.toServiceError() }.bind()
+                authorizationService.writeTuples(listOf(
+                    AuthorizationTuple.ResourceRelation(
+                        child = AuthorizationResource.Todo(savedTodo.id, todoListId),
+                        relation = "parent_list",
+                        parent = AuthorizationResource.TodoList(todoListId),
+                    )
+                )).mapError { it.toServiceError() }.bind()
+                savedTodo
+            }
+        }.bind()
     }
 
     /**
@@ -130,24 +138,26 @@ class TodoService(
         userId: String,
         todoListId: UUID,
         todoForUpdate: TodoForUpdate,
-    ): TodoServiceResult<Todo> = ctx.resultTransactionCoroutine { c ->
-        coroutineBinding {
-            todoForUpdate.validate()
-                .mapError { TodoServiceError.ValidationFailed(it) }
-                .bind()
-            authorizationService.check(
-                userId, Permission.Common.CAN_WRITE, AuthorizationResource.Todo(todoForUpdate.id, todoListId),
-            )
-                .mapError { it.toServiceError(TodoServiceError.TodoNotFound(todoForUpdate.id)) }
-                .bind()
-            val todo = todoRepository.getById(c.dsl(), todoListId, todoForUpdate.id, lockRecords = true)
-                .mapError { it.toServiceError(notFoundError = TodoServiceError.TodoNotFound(todoForUpdate.id)) }
-                .bind()
-            val updatedTodo = todo.toPersistenceModel().apply { update(todoForUpdate) }
-            todoRepository.upsert(c, updatedTodo)
-                .mapError { it.toServiceError() }
-                .bind()
-        }
+    ): TodoServiceResult<Todo> = coroutineBinding {
+        todoForUpdate.validate()
+            .mapError { TodoServiceError.ValidationFailed(it) }
+            .bind()
+        authorizationService.check(
+            userId, Permission.Common.CAN_WRITE, AuthorizationResource.Todo(todoForUpdate.id, todoListId),
+        )
+            .mapError { it.toServiceError(TodoServiceError.TodoNotFound(todoForUpdate.id)) }
+            .bind()
+        ctx.resultTransactionCoroutine { c ->
+            coroutineBinding {
+                val todo = todoRepository.getById(c.dsl(), todoListId, todoForUpdate.id, lockRecords = true)
+                    .mapError { it.toServiceError(notFoundError = TodoServiceError.TodoNotFound(todoForUpdate.id)) }
+                    .bind()
+                val updatedTodo = todo.toPersistenceModel().apply { update(todoForUpdate) }
+                todoRepository.upsert(c, updatedTodo)
+                    .mapError { it.toServiceError() }
+                    .bind()
+            }
+        }.bind()
     }
 
     /**
@@ -158,24 +168,26 @@ class TodoService(
         userId: String,
         todoListId: UUID,
         id: UUID,
-    ): Result<Unit, TodoServiceError> = ctx.resultTransactionCoroutine { c ->
-        coroutineBinding {
-            authorizationService.check(
-                userId, Permission.Common.CAN_DELETE, AuthorizationResource.Todo(id, todoListId),
-            )
-                .mapError { it.toServiceError(TodoServiceError.TodoNotFound(id)) }
-                .bind()
-            todoRepository.delete(c, todoListId, id)
-                .mapError { it.toServiceError(TodoServiceError.TodoNotFound(id)) }
-                .bind()
-            authorizationService.deleteTuples(listOf(
-                AuthorizationTuple.ResourceRelation(
-                    child = AuthorizationResource.Todo(id, todoListId),
-                    relation = "parent_list",
-                    parent = AuthorizationResource.TodoList(todoListId),
-                )
-            )).mapError { it.toServiceError() }.bind()
-        }
+    ): Result<Unit, TodoServiceError> = coroutineBinding {
+        authorizationService.check(
+            userId, Permission.Common.CAN_DELETE, AuthorizationResource.Todo(id, todoListId),
+        )
+            .mapError { it.toServiceError(TodoServiceError.TodoNotFound(id)) }
+            .bind()
+        ctx.resultTransactionCoroutine { c ->
+            coroutineBinding {
+                todoRepository.delete(c, todoListId, id)
+                    .mapError { it.toServiceError(TodoServiceError.TodoNotFound(id)) }
+                    .bind()
+                authorizationService.deleteTuples(listOf(
+                    AuthorizationTuple.ResourceRelation(
+                        child = AuthorizationResource.Todo(id, todoListId),
+                        relation = "parent_list",
+                        parent = AuthorizationResource.TodoList(todoListId),
+                    )
+                )).mapError { it.toServiceError() }.bind()
+            }
+        }.bind()
     }
 
     companion object {
