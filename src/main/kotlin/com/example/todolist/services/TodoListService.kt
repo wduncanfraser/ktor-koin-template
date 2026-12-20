@@ -26,6 +26,10 @@ private val logger = KotlinLogging.logger {}
 
 /**
  * Owns authorization for todo lists themselves.
+ *
+ * Mutations validate and run their [AuthorizationService.check] *before* opening a DB transaction, so
+ * a slow OpenFGA call never holds a pooled connection; tuple writes/deletes still run *inside* the
+ * transaction so a failed write rolls the row change back.
  */
 class TodoListService(
     private val ctx: DSLContext,
@@ -78,43 +82,47 @@ class TodoListService(
     suspend fun createTodoList(
         userId: String,
         todoListForCreate: TodoListForCreate,
-    ): TodoListServiceResult<TodoList> = ctx.resultTransactionCoroutine { c ->
-        coroutineBinding {
-            todoListForCreate.validate()
-                .mapError { TodoListServiceError.ValidationFailed(it) }
-                .bind()
-            val todoList = todoListForCreate.toPersistenceModel(userId)
-            val savedList = todoListRepository.upsert(c, todoList).mapError { it.toServiceError() }.bind()
-            authorizationService.writeTuples(listOf(
-                AuthorizationTuple.UserRelation(userId, "owner", AuthorizationResource.TodoList(savedList.id))
-            )).mapError { it.toServiceError() }.bind()
-            savedList
-        }
+    ): TodoListServiceResult<TodoList> = coroutineBinding {
+        todoListForCreate.validate()
+            .mapError { TodoListServiceError.ValidationFailed(it) }
+            .bind()
+        ctx.resultTransactionCoroutine { c ->
+            coroutineBinding {
+                val todoList = todoListForCreate.toPersistenceModel(userId)
+                val savedList = todoListRepository.upsert(c, todoList).mapError { it.toServiceError() }.bind()
+                authorizationService.writeTuples(listOf(
+                    AuthorizationTuple.UserRelation(userId, "owner", AuthorizationResource.TodoList(savedList.id))
+                )).mapError { it.toServiceError() }.bind()
+                savedList
+            }
+        }.bind()
     }
 
     suspend fun updateTodoList(
         userId: String,
         todoListForUpdate: TodoListForUpdate,
-    ): TodoListServiceResult<TodoList> = ctx.resultTransactionCoroutine { c ->
-        coroutineBinding {
-            todoListForUpdate.validate()
-                .mapError { TodoListServiceError.ValidationFailed(it) }
-                .bind()
-            authorizationService.check(
-                userId = userId,
-                permission = Permission.Common.CAN_WRITE,
-                resource = AuthorizationResource.TodoList(todoListForUpdate.id)
-            )
-                .mapError { it.toServiceError(TodoListServiceError.TodoListNotFound(todoListForUpdate.id)) }
-                .bind()
-            val todoList = todoListRepository.getById(c.dsl(), todoListForUpdate.id, lockRecords = true)
-                .mapError { it.toServiceError(TodoListServiceError.TodoListNotFound(todoListForUpdate.id)) }
-                .bind()
-            val updatedTodoList = todoList.toPersistenceModel().apply { update(todoListForUpdate) }
-            todoListRepository.upsert(c, updatedTodoList)
-                .mapError { it.toServiceError() }
-                .bind()
-        }
+    ): TodoListServiceResult<TodoList> = coroutineBinding {
+        todoListForUpdate.validate()
+            .mapError { TodoListServiceError.ValidationFailed(it) }
+            .bind()
+        authorizationService.check(
+            userId = userId,
+            permission = Permission.Common.CAN_WRITE,
+            resource = AuthorizationResource.TodoList(todoListForUpdate.id)
+        )
+            .mapError { it.toServiceError(TodoListServiceError.TodoListNotFound(todoListForUpdate.id)) }
+            .bind()
+        ctx.resultTransactionCoroutine { c ->
+            coroutineBinding {
+                val todoList = todoListRepository.getById(c.dsl(), todoListForUpdate.id, lockRecords = true)
+                    .mapError { it.toServiceError(TodoListServiceError.TodoListNotFound(todoListForUpdate.id)) }
+                    .bind()
+                val updatedTodoList = todoList.toPersistenceModel().apply { update(todoListForUpdate) }
+                todoListRepository.upsert(c, updatedTodoList)
+                    .mapError { it.toServiceError() }
+                    .bind()
+            }
+        }.bind()
     }
 
     /**
@@ -125,22 +133,24 @@ class TodoListService(
     suspend fun deleteTodoList(
         userId: String,
         id: UUID,
-    ): TodoListServiceResult<Unit> = ctx.resultTransactionCoroutine { c ->
-        coroutineBinding {
-            authorizationService.check(
-                userId = userId,
-                permission = Permission.Common.CAN_DELETE,
-                resource = AuthorizationResource.TodoList(id)
-            )
-                .mapError { it.toServiceError(TodoListServiceError.TodoListNotFound(id)) }
-                .bind()
-            todoListRepository.delete(c, id)
-                .mapError { it.toServiceError(TodoListServiceError.TodoListNotFound(id)) }
-                .bind()
-            authorizationService.deleteAllTuplesFor(AuthorizationResource.TodoList(id))
-                .mapError { it.toServiceError() }
-                .bind()
-        }
+    ): TodoListServiceResult<Unit> = coroutineBinding {
+        authorizationService.check(
+            userId = userId,
+            permission = Permission.Common.CAN_DELETE,
+            resource = AuthorizationResource.TodoList(id)
+        )
+            .mapError { it.toServiceError(TodoListServiceError.TodoListNotFound(id)) }
+            .bind()
+        ctx.resultTransactionCoroutine { c ->
+            coroutineBinding {
+                todoListRepository.delete(c, id)
+                    .mapError { it.toServiceError(TodoListServiceError.TodoListNotFound(id)) }
+                    .bind()
+                authorizationService.deleteAllTuplesFor(AuthorizationResource.TodoList(id))
+                    .mapError { it.toServiceError() }
+                    .bind()
+            }
+        }.bind()
     }
 
     companion object {

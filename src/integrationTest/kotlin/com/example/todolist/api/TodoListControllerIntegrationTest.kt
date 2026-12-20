@@ -146,6 +146,17 @@ class TodoListControllerIntegrationTest : IntegrationTestBase({
                 pagination.totalPages shouldBe 3
             }
         }
+
+        listOf("pageSize" to "0", "pageSize" to "101", "page" to "0").forEach { (name, value) ->
+            test("returns 400 for $name=$value") {
+                val client = createAuthenticatedTestClient()
+
+                val response = client.get(todoListsUrl()) { parameter(name, value) }
+
+                response.status shouldBe HttpStatusCode.BadRequest
+                response.body<ProblemDetailsContract>().type shouldBe "https://example.com/errors/bad-request"
+            }
+        }
     }
 
     context("GET /api/v1/todo-lists/{list-id}") {

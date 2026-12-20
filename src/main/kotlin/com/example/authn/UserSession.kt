@@ -17,3 +17,17 @@ data class UserSession(
     fun isExpiredOrExpiringSoon(buffer: Duration = 1.days): Boolean =
         Clock.System.now() >= expiration - buffer
 }
+
+/**
+ * What `GET /sessions` returns for each of the caller's sessions. Deliberately excludes the OAuth
+ * access and refresh tokens, which stay server-side.
+ */
+@Serializable
+data class SessionSummary(
+    val userId: String,
+    val expiration: Instant,
+) {
+    companion object {
+        fun from(session: UserSession) = SessionSummary(session.userId, session.expiration)
+    }
+}
