@@ -22,8 +22,7 @@ public interface TodosController {
    * List all todos for the authenticated user
    *
    * Route is expected to respond with [com.example.generated.api.models.ListTodosResponseContract].
-   * Use [com.example.generated.api.controllers.TypedApplicationCall.respondTyped] to send the
-   * response.
+   * Use [com.example.generated.api.controllers.TypedApplicationCall.respondTyped] to send the response.
    *
    * @param pageSize The number of items to return in a single request.
    * @param page The page number of results to return.
@@ -59,16 +58,14 @@ public interface TodosController {
      * Throws:
      *   ParameterConversionException - when conversion from String to R fails
      */
-    private inline fun <reified R : Any> Parameters.getTyped(name: String,
-        conversionService: ConversionService = DefaultConversionService): R? {
+    private inline fun <reified R : Any> Parameters.getTyped(name: String, conversionService: ConversionService = DefaultConversionService): R? {
       val values = getAll(name) ?: return null
       val typeInfo = typeInfo<R>()
       return try {
           @Suppress("UNCHECKED_CAST")
           conversionService.fromValues(values, typeInfo) as R
       } catch (cause: Exception) {
-          throw ParameterConversionException(name, typeInfo.type.simpleName ?:
-          typeInfo.type.toString(), cause)
+          throw ParameterConversionException(name, typeInfo.type.simpleName ?: typeInfo.type.toString(), cause)
       }
     }
 
@@ -80,16 +77,14 @@ public interface TodosController {
      *   MissingRequestParameterException - when parameter is missing
      *   ParameterConversionException - when conversion from String to R fails
      */
-    private inline fun <reified R : Any> Parameters.getTypedOrFail(name: String,
-        conversionService: ConversionService = DefaultConversionService): R {
+    private inline fun <reified R : Any> Parameters.getTypedOrFail(name: String, conversionService: ConversionService = DefaultConversionService): R {
       val values = getAll(name) ?: throw MissingRequestParameterException(name)
       val typeInfo = typeInfo<R>()
       return try {
           @Suppress("UNCHECKED_CAST")
           conversionService.fromValues(values, typeInfo) as R
       } catch (cause: Exception) {
-          throw ParameterConversionException(name, typeInfo.type.simpleName ?:
-          typeInfo.type.toString(), cause)
+          throw ParameterConversionException(name, typeInfo.type.simpleName ?: typeInfo.type.toString(), cause)
       }
     }
 
@@ -99,7 +94,6 @@ public interface TodosController {
      * Throws:
      *   BadRequestException - when the name is not present
      */
-    private fun Headers.getOrFail(name: String): String = this[name] ?: throw
-        BadRequestException("Header " + name + " is required")
+    private fun Headers.getOrFail(name: String): String = this[name] ?: throw BadRequestException("Header " + name + " is required")
   }
 }
