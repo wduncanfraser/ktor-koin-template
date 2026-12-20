@@ -1,10 +1,24 @@
 package com.example.core.authorization
 
 import com.example.IntegrationTestBase
+import com.example.config.OpenFgaConfig
 import com.github.michaelbull.result.getError
+import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
+import io.opentelemetry.api.OpenTelemetry
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.koin.ktor.ext.get
+import org.testcontainers.containers.GenericContainer
+import org.testcontainers.containers.wait.strategy.Wait
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
 import java.util.UUID
 
 class OpenFgaAuthorizationServiceIntegrationTest : IntegrationTestBase({
@@ -28,4 +42,91 @@ class OpenFgaAuthorizationServiceIntegrationTest : IntegrationTestBase({
         result.isErr shouldBe true
         result.getError().shouldBeInstanceOf<AuthorizationError.WriteFailed>()
     }
+
+    test("deleteAllTuplesFor reports a failed delete chunk and leaves the direct relations in place") {
+        // A dedicated OpenFGA that accepts only one tuple per Write, so the service's two-tuple
+        // delete chunk for the list's parent links is rejected. That is the kind of failure the
+        // OpenFGA SDK's non-transactional write reports as a per-tuple FAILURE instead of throwing.
+        GenericContainer("openfga/openfga:latest").apply {
+            withCommand("run")
+            withEnv("OPENFGA_MAX_TUPLES_PER_WRITE", "1")
+            withExposedPorts(OPENFGA_PORT)
+            waitingFor(Wait.forHttp("/healthz").forPort(OPENFGA_PORT))
+        }.use { container ->
+            container.start()
+            val apiUrl = "http://${container.host}:${container.getMappedPort(OPENFGA_PORT)}"
+            val fga = RawOpenFga(apiUrl)
+            val storeId = fga.createStore("todo")
+            val modelId = fga.writeModel(storeId)
+            val listId = UUID.randomUUID()
+            val owner = "user:test-user-id|owner|todo_list:$listId"
+            listOf(
+                "todo_list:$listId|parent_list|todo:${UUID.randomUUID()}",
+                "todo_list:$listId|parent_list|todo:${UUID.randomUUID()}",
+                owner,
+            ).forEach { fga.writeTuple(storeId, modelId, it) }
+
+            val authorizationService = OpenFgaAuthorizationService(
+                OpenFgaConfig(apiUrl = apiUrl, storeName = "todo", storeId = storeId),
+                OpenTelemetry.noop().getTracer("test"),
+            )
+            val result = authorizationService.deleteAllTuplesFor(AuthorizationResource.TodoList(listId))
+
+            result.getError().shouldBeInstanceOf<AuthorizationError.WriteFailed>()
+            // Phase 2 (direct relations) must not run after phase 1 failed.
+            fga.readTuples(storeId, "todo_list:$listId") shouldContainExactly listOf(owner)
+        }
+    }
 })
+
+private const val OPENFGA_PORT = 8080
+
+/** Minimal OpenFGA REST client for setting up an isolated store with hand-written models. */
+private class RawOpenFga(private val apiUrl: String) {
+    private val http = HttpClient.newHttpClient()
+
+    fun createStore(name: String): String =
+        post("/stores", """{"name":"$name"}""").getValue("id").jsonPrimitive.content
+
+    fun writeModel(storeId: String): String {
+        val body = """
+            {"schema_version":"1.1","type_definitions":[
+              {"type":"user"},
+              {"type":"todo_list","relations":{"owner":{"this":{}}},
+               "metadata":{"relations":{"owner":{"directly_related_user_types":[{"type":"user"}]}}}},
+              {"type":"todo","relations":{"parent_list":{"this":{}}},
+               "metadata":{"relations":{"parent_list":{"directly_related_user_types":[{"type":"todo_list"}]}}}}
+            ]}
+        """.trimIndent()
+        val response = post("/stores/$storeId/authorization-models", body)
+        return response.getValue("authorization_model_id").jsonPrimitive.content
+    }
+
+    /** Writes one tuple given as `"user|relation|object"`. */
+    fun writeTuple(storeId: String, modelId: String, tuple: String) {
+        val (user, relation, obj) = tuple.split("|")
+        val key = """{"user":"$user","relation":"$relation","object":"$obj"}"""
+        post("/stores/$storeId/write", """{"authorization_model_id":"$modelId","writes":{"tuple_keys":[$key]}}""")
+    }
+
+    /** Every tuple whose object is [objectRef], as `"user|relation|object"`. */
+    fun readTuples(storeId: String, objectRef: String): List<String> {
+        val tuples = post("/stores/$storeId/read", """{"tuple_key":{"object":"$objectRef"}}""").getValue("tuples")
+        return tuples.jsonArray.map { tuple ->
+            val key = tuple.jsonObject.getValue("key").jsonObject
+            listOf("user", "relation", "object").joinToString("|") { key.getValue(it).jsonPrimitive.content }
+        }
+    }
+
+    private fun post(path: String, body: String): JsonObject {
+        val request = HttpRequest.newBuilder(URI.create(apiUrl + path))
+            .header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString(body))
+            .build()
+        val response = http.send(request, HttpResponse.BodyHandlers.ofString())
+        check(response.statusCode() in 200..299) {
+            "OpenFGA $path returned ${response.statusCode()}: ${response.body()}"
+        }
+        return Json.parseToJsonElement(response.body()).jsonObject
+    }
+}

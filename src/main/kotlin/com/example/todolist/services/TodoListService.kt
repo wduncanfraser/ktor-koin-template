@@ -83,7 +83,7 @@ class TodoListService(
         userId: String,
         todoListForCreate: TodoListForCreate,
     ): TodoListServiceResult<TodoList> = coroutineBinding {
-        todoListForCreate.validate()
+        val _ = todoListForCreate.validate()
             .mapError { TodoListServiceError.ValidationFailed(it) }
             .bind()
         ctx.resultTransactionCoroutine { c ->
@@ -102,7 +102,7 @@ class TodoListService(
         userId: String,
         todoListForUpdate: TodoListForUpdate,
     ): TodoListServiceResult<TodoList> = coroutineBinding {
-        todoListForUpdate.validate()
+        val _ = todoListForUpdate.validate()
             .mapError { TodoListServiceError.ValidationFailed(it) }
             .bind()
         authorizationService.check(
