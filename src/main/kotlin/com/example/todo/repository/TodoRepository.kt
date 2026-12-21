@@ -26,7 +26,7 @@ import java.util.UUID
 
 class TodoRepository {
     /**
-     * Must be called within a transaction to ensure the count and list results are consistent.
+     * Call it in [com.example.resultReadSnapshotCoroutine] so the count and page come from one snapshot.
      */
     suspend fun list(
         ctx: DSLContext,
@@ -45,7 +45,7 @@ class TodoRepository {
     }
 
     /**
-     * Must be called within a transaction to ensure the count and list results are consistent.
+     * Call it in [com.example.resultReadSnapshotCoroutine] so the count and page come from one snapshot.
      */
     suspend fun listByAuthorizedListIds(
         ctx: DSLContext,
