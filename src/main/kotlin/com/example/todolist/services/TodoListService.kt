@@ -9,6 +9,7 @@ import com.example.core.authorization.Permission
 import com.example.core.domain.Page
 import com.example.core.repository.RepositoryError
 import com.example.core.validation.ValidationErrors
+import com.example.resultReadSnapshotCoroutine
 import com.example.resultTransactionCoroutine
 import com.example.todolist.domain.TodoList
 import com.example.todolist.domain.TodoListForCreate
@@ -39,8 +40,8 @@ class TodoListService(
     /**
      * Resolves the caller's authorized lists via [AuthorizationService] before opening the DB
      * transaction below — an external call has no business holding a pooled DB connection open.
-     * The transaction exists only so the count and paged-select queries run against one consistent
-     * snapshot of the (already-resolved) authorized id set.
+     * The read-snapshot transaction exists only so the count and paged-select queries see one
+     * consistent snapshot of the (already-resolved) authorized id set.
      */
     suspend fun listTodoLists(
         userId: String,
@@ -53,7 +54,7 @@ class TodoListService(
             resourceType = AuthorizationResourceType.TodoList,
         ).mapError { it.toServiceError() }.bind()
 
-        ctx.resultTransactionCoroutine { c ->
+        ctx.resultReadSnapshotCoroutine { c ->
             todoListRepository.list(c.dsl(), authorizedIds, pageSize, page)
                 .mapError { it.toServiceError() }
         }.bind()
