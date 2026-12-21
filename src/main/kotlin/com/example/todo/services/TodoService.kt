@@ -9,6 +9,7 @@ import com.example.core.authorization.Permission
 import com.example.core.domain.Page
 import com.example.core.repository.RepositoryError
 import com.example.core.validation.ValidationErrors
+import com.example.resultReadSnapshotCoroutine
 import com.example.resultTransactionCoroutine
 import com.example.todo.domain.Todo
 import com.example.todo.domain.TodoForCreate
@@ -41,8 +42,8 @@ class TodoService(
     /**
      * Resolves the caller's authorized lists via [AuthorizationService] before opening the DB
      * transaction below — an external call has no business holding a pooled DB connection open.
-     * The transaction exists only so the count and paged-select queries run against one consistent
-     * snapshot of the (already-resolved) authorized id set.
+     * The read-snapshot transaction exists only so the count and paged-select queries see one
+     * consistent snapshot of the (already-resolved) authorized id set.
      */
     suspend fun listAllTodos(
         userId: String,
@@ -56,15 +57,15 @@ class TodoService(
             resourceType = AuthorizationResourceType.TodoList,
         ).mapError { it.toServiceError() }.bind()
 
-        ctx.resultTransactionCoroutine { c ->
+        ctx.resultReadSnapshotCoroutine { c ->
             todoRepository.listByAuthorizedListIds(c.dsl(), authorizedListIds, pageSize, page, completed)
                 .mapError { it.toServiceError() }
         }.bind()
     }
 
     /**
-     * Checks access before opening the transaction; the transaction exists only so the count and
-     * paged-select queries see one consistent snapshot.
+     * Checks access before opening the transaction; the read-snapshot transaction exists only so the
+     * count and paged-select queries see one consistent snapshot.
      */
     suspend fun listTodos(
         userId: String,
@@ -76,7 +77,7 @@ class TodoService(
         authorizationService.check(userId, Permission.Common.CAN_READ, AuthorizationResource.TodoList(todoListId))
             .mapError { it.toServiceError(TodoServiceError.TodoListNotFound(todoListId)) }
             .bind()
-        ctx.resultTransactionCoroutine { c ->
+        ctx.resultReadSnapshotCoroutine { c ->
             coroutineBinding {
                 todoRepository.list(c.dsl(), todoListId, pageSize, page, completed)
                     .mapError { it.toServiceError() }

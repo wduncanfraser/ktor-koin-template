@@ -4,6 +4,7 @@ import com.github.michaelbull.result.Result
 import io.opentelemetry.context.Context
 import io.opentelemetry.extension.kotlin.asContextElement
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.reactive.awaitFirstOrNull
 import kotlinx.coroutines.reactive.awaitSingle
 import kotlinx.coroutines.reactor.mono
 import org.jooq.Configuration
@@ -56,4 +57,24 @@ suspend fun <T : Result<*, *>> DSLContext.resultTransactionCoroutine(
         @Suppress("UNCHECKED_CAST")
         e.result as T
     }
+}
+
+/**
+ * Runs [transactional] like [resultTransactionCoroutine], in a `REPEATABLE READ READ ONLY` transaction, so
+ * every statement in it sees the same snapshot. Use it when several reads must agree, such as a paged
+ * listing's count and page.
+ *
+ * [resultTransactionCoroutine] doesn't give that: under Postgres's default isolation (READ COMMITTED) each
+ * statement takes a new snapshot, so a write committed between two statements is visible to the second
+ * only. A read-only REPEATABLE READ transaction never fails with a serialization error.
+ *
+ * jOOQ's R2DBC [DSLContext.transactionPublisher] takes no isolation options, so the transaction's first
+ * statement sets them (Postgres accepts `SET TRANSACTION` only before any query).
+ */
+suspend fun <T : Result<*, *>> DSLContext.resultReadSnapshotCoroutine(
+    transactional: suspend (Configuration) -> T,
+): T = resultTransactionCoroutine { c ->
+    // Completes without a row count, so awaitSingle() would fail.
+    c.dsl().query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY").awaitFirstOrNull()
+    transactional(c)
 }

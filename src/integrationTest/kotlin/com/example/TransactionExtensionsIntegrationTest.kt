@@ -4,7 +4,10 @@ import com.example.core.repository.RepositoryError
 import com.example.todolist.domain.TodoListForSave
 import com.example.todolist.repository.TodoListRepository
 import com.github.michaelbull.result.Err
+import com.github.michaelbull.result.Ok
+import com.github.michaelbull.result.get
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import org.jooq.DSLContext
 import org.koin.ktor.ext.get
@@ -75,5 +78,26 @@ class TransactionExtensionsIntegrationTest : IntegrationTestBase({
 
         val afterCommit = repository.getById(ctx, id)
         afterCommit.isOk shouldBe true
+    }
+
+    test("resultReadSnapshotCoroutine gives the count and page one snapshot") {
+        val ctx = application.get<DSLContext>()
+        val repository = application.get<TodoListRepository>()
+        fun list(id: UUID, name: String) =
+            TodoListForSave(id = id, name = name, description = null, createdByUserId = "test-user")
+        val existing = UUID.randomUUID()
+        val later = UUID.randomUUID()
+        repository.upsert(ctx.configuration(), list(existing, "existing")).isOk shouldBe true
+        val ids = listOf(existing, later)
+
+        val result = ctx.resultReadSnapshotCoroutine { c ->
+            val before = repository.list(c.dsl(), ids, pageSize = 20, page = 1).get().shouldNotBeNull()
+            // Committed by another connection between the two listings.
+            repository.upsert(ctx.configuration(), list(later, "later")).isOk shouldBe true
+            val after = repository.list(c.dsl(), ids, pageSize = 20, page = 1).get().shouldNotBeNull()
+            Ok(listOf(before.totalRows, after.totalRows, after.data.size))
+        }
+
+        result shouldBe Ok(listOf(1, 1, 1))
     }
 })
