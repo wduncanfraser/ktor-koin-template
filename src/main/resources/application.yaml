@@ -4,7 +4,7 @@ ktor:
     modules:
     - com.example.ApplicationKt.module
   deployment:
-    port: 8080
+    port: ${SERVER_PORT:8080}
     shutdownGracePeriod: ${KTOR_SHUTDOWN_GRACE_PERIOD:5000}
     shutdownTimeout: ${KTOR_SHUTDOWN_TIMEOUT:15000}
 cors:

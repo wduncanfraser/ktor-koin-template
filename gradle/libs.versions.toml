@@ -15,6 +15,7 @@ kotlinx-coroutines = "1.11.0"
 ktor = "3.6.3"
 lettuce = "7.9.0.RELEASE"
 logback = "1.6.10"
+logstash-logback-encoder = "9.0"
 micrometer = "1.18.1"
 opentelemetry-instrumentation = "2.34.0-alpha"
 postgresql = "42.7.15" # Used in code generation tasks only
@@ -72,6 +73,7 @@ ktor-server-swagger = { module = "io.ktor:ktor-server-swagger" }
 ktor-server-test-host = { module = "io.ktor:ktor-server-test-host", version.ref = "ktor" }
 lettuce-core = { module = "io.lettuce:lettuce-core", version.ref = "lettuce" }
 logback-classic = { module = "ch.qos.logback:logback-classic", version.ref = "logback" }
+logstash-logback-encoder = { module = "net.logstash.logback:logstash-logback-encoder", version.ref = "logstash-logback-encoder" }
 micrometer-registry-prometheus = { module = "io.micrometer:micrometer-registry-prometheus", version.ref = "micrometer" }
 openfga-sdk = { module = "dev.openfga:openfga-sdk", version.ref = "openfga" }
 opentelemetry-instrumentation-bom-alpha = { module = "io.opentelemetry.instrumentation:opentelemetry-instrumentation-bom-alpha", version.ref = "opentelemetry-instrumentation" }
