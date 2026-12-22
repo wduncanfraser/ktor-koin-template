@@ -63,6 +63,22 @@ class SecurityIntegrationTest : IntegrationTestBase({
         }
     }
 
+    context("session cookie") {
+        test("is HttpOnly and SameSite=Lax, as /logout's clearing cookie shows") {
+            val client = createAuthenticatedTestClient { followRedirects = false }
+
+            val response = client.get("/logout")
+
+            response.status shouldBe HttpStatusCode.Found
+            val cookie = response.setCookie().single { it.name == TEST_SESSION_COOKIE_NAME }
+            cookie.value shouldBe ""
+            cookie.httpOnly shouldBe true
+            cookie.extensions["SameSite"] shouldBe "Lax"
+            // The test app's callback URL isn't https, so the cookie isn't Secure.
+            cookie.secure shouldBe false
+        }
+    }
+
     context("GET /sessions") {
         test("lists the caller's sessions without OAuth tokens") {
             // Valkey isn't flushed between tests, so use a user no other test signs in as.
