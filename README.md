@@ -180,6 +180,11 @@ Docker must be running for integration tests.
 
 ## Running Locally
 
+Signing in needs a Discord application (Discord Developer Portal → Applications) with
+`http://localhost:8080/callback` as a redirect URL. Copy `.env.example` to `.env` (git-ignored) and fill in the
+credentials. Compose won't start the app without `.env`; `./gradlew run` doesn't read it, so export it first:
+`set -a; . ./.env; set +a`.
+
 ```bash
 # Start dependencies (DB, Redis, OpenFGA, run migrations)
 docker compose up db valkey dbmate openfga-migrate openfga fga-provision
