@@ -1,10 +1,12 @@
 package com.example.todolist.api
 
 import com.example.IntegrationTestBase
+import com.example.TEST_MAX_BODY_BYTES
 import com.example.core.api.ProblemDetailsDefaults
 import com.example.core.authorization.AuthorizationResource
 import com.example.core.authorization.AuthorizationService
 import com.example.core.authorization.AuthorizationTuple
+import com.example.core.validation.ITEM_NAME_MAX_LENGTH
 import com.example.generated.api.models.CreateTodoListRequestContract
 import com.example.generated.api.models.CreateTodoRequestContract
 import com.example.generated.api.models.ListTodoListsResponseContract
@@ -26,6 +28,9 @@ import io.ktor.client.call.*
 import io.ktor.client.request.*
 import io.ktor.http.*
 import io.ktor.http.content.ByteArrayContent
+import io.ktor.http.content.OutgoingContent
+import io.ktor.utils.io.ByteWriteChannel
+import io.ktor.utils.io.writeFully
 import org.koin.ktor.ext.get
 import java.util.UUID
 
@@ -98,6 +103,40 @@ class TodoListControllerIntegrationTest : IntegrationTestBase({
                     detail shouldBe ProblemDetailsDefaults.UnsupportedMediaType.MESSAGE
                 }
             }
+        }
+
+        test("returns 413 for a body over the limit, whether or not it declares its length") {
+            val client = createAuthenticatedTestClient()
+            val body = """{"name":"${"a".repeat(TEST_MAX_BODY_BYTES.toInt())}"}""".toByteArray()
+            val declared = ByteArrayContent(body, ContentType.Application.Json)
+            val undeclared = object : OutgoingContent.WriteChannelContent() {
+                override val contentType = ContentType.Application.Json
+                override suspend fun writeTo(channel: ByteWriteChannel) = channel.writeFully(body)
+            }
+
+            for (content in listOf(declared, undeclared)) {
+                val response = client.post(todoListsUrl()) { setBody(content) }
+
+                response.status shouldBe HttpStatusCode.PayloadTooLarge
+                val problem = response.body<ProblemDetailsContract>()
+                assertSoftly(problem) {
+                    type shouldBe ProblemDetailsDefaults.BadRequest.TYPE
+                    detail shouldBe ProblemDetailsDefaults.PayloadTooLarge.MESSAGE
+                }
+            }
+        }
+
+        test("counts the name's length in characters, not UTF-16 units") {
+            val client = createAuthenticatedTestClient()
+            val emoji = "\uD83D\uDE00"
+
+            val response = client.post(todoListsUrl()) {
+                contentType(ContentType.Application.Json)
+                setBody(CreateTodoListRequestContract(name = emoji.repeat(ITEM_NAME_MAX_LENGTH)))
+            }
+
+            response.status shouldBe HttpStatusCode.Created
+            response.body<TodoListResponseContract>().name shouldBe emoji.repeat(ITEM_NAME_MAX_LENGTH)
         }
 
         test("returns 401 without a session cookie") {

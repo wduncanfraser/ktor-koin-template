@@ -55,6 +55,8 @@ class RedisSessionStorage(
         val sessionKeys = api.zrange(buildUserSessionsKey(userId), 0, -1).map {
             buildSessionKey(it)
         }.toList()
+        // MGET needs at least one key.
+        if (sessionKeys.isEmpty()) return emptyList()
         @Suppress("SpreadOperator")
         return api.mget(*sessionKeys.toTypedArray()).mapNotNull {
             it.getValueOrElse(null)?.let { session ->

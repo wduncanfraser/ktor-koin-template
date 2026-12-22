@@ -10,6 +10,8 @@ import com.example.todolist.api.TodoListController
 import io.ktor.http.*
 import io.ktor.server.application.*
 import io.ktor.server.auth.*
+import io.ktor.server.config.property
+import io.ktor.server.plugins.bodylimit.RequestBodyLimit
 import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
@@ -17,12 +19,19 @@ import org.koin.ktor.ext.inject
 
 private const val API_BASE_PATH = "/api/v1"
 
-fun Route.apiRoutes() {
+/** The API routes, with the body limit from `server.maxBodyBytes`. */
+fun Route.apiRoutes() = apiRoutes(maxBodyBytes = application.property<Long>("server.maxBodyBytes"))
+
+/** The API routes under [API_BASE_PATH]. A request body over [maxBodyBytes] is a 413. */
+fun Route.apiRoutes(maxBodyBytes: Long) {
+    require(maxBodyBytes > 0) { "SERVER_MAX_BODY_BYTES must be positive, got $maxBodyBytes" }
     val todoController by inject<TodoController>()
     val todoListController by inject<TodoListController>()
 
     authenticate("auth-session") {
         route(API_BASE_PATH) {
+            install(RequestBodyLimit) { bodyLimit { maxBodyBytes } }
+
             todosRoutes(todoController)
             todoListsRoutes(todoListController)
             todoListsTodosRoutes(todoListController)

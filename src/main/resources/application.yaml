@@ -7,6 +7,9 @@ ktor:
     port: ${SERVER_PORT:8080}
     shutdownGracePeriod: ${KTOR_SHUTDOWN_GRACE_PERIOD:5000}
     shutdownTimeout: ${KTOR_SHUTDOWN_TIMEOUT:15000}
+server:
+  # The largest API request body, in bytes; a larger one is a 413.
+  maxBodyBytes: ${SERVER_MAX_BODY_BYTES:1048576}
 cors:
   allowedHosts: ${CORS_ALLOWEDHOSTS:localhost:5173}
 authentication:

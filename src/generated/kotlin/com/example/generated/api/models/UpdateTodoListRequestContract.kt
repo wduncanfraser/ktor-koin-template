@@ -12,7 +12,7 @@ public data class UpdateTodoListRequestContract(
   @SerialName("name")
   public val name: String,
   /**
-   * An optional description of the Todo list.
+   * An optional description of the Todo list. `null` is the same as leaving it out.
    */
   @SerialName("description")
   public val description: String? = null,

@@ -39,6 +39,9 @@ private fun tracingTestModule(openTelemetry: OpenTelemetry) = module {
     single<Tracer> { get<OpenTelemetry>().getTracer(TRACER_INSTRUMENTATION_SCOPE) }
 }
 
+/** The default body limit. */
+const val TEST_MAX_BODY_BYTES = 1024L * 1024
+
 // One parameter per config the app module reads from its environment, so tests can supply each.
 @Suppress("LongParameterList")
 fun Application.integrationTestModule(
@@ -80,6 +83,6 @@ fun Application.integrationTestModule(
     warmupDatabase()
 
     routing {
-        apiRoutes()
+        apiRoutes(maxBodyBytes = TEST_MAX_BODY_BYTES)
     }
 }
