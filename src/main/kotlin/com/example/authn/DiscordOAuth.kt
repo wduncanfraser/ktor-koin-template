@@ -3,10 +3,12 @@ package com.example.authn
 import io.github.oshai.kotlinlogging.KotlinLogging
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
+import io.ktor.client.plugins.ClientRequestException
 import io.ktor.client.plugins.expectSuccess
 import io.ktor.client.request.get
 import io.ktor.client.request.forms.submitForm
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
 import io.ktor.http.Parameters
 import io.ktor.server.auth.OAuthAccessTokenResponse
 import kotlinx.coroutines.CancellationException
@@ -17,6 +19,8 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 private val logger = KotlinLogging.logger {}
+
+private val REJECTED_TOKEN_STATUSES = setOf(HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden)
 
 class DiscordOAuthProvider(
     private val httpClient: HttpClient,
@@ -32,7 +36,7 @@ class DiscordOAuthProvider(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            throw OAuthProcessingException("Discord identity lookup failed", e)
+            throw identityLookupFailure(e)
         }
         logger.debug { "OAuth profile received for userId=${body.user.id} username=${body.user.username}" }
         return UserSession(
@@ -70,6 +74,17 @@ class DiscordOAuthProvider(
         }
     }
 }
+
+/**
+ * Only a 401 or 403 means Discord rejected the token. Anything else (no answer, another status, a body that couldn't
+ * be read) means Discord is unavailable.
+ */
+private fun identityLookupFailure(e: Exception): RuntimeException =
+    if (e is ClientRequestException && e.response.status in REJECTED_TOKEN_STATUSES) {
+        OAuthProcessingException("Discord rejected the access token", e)
+    } else {
+        OAuthProviderUnavailableException("Discord identity lookup failed", e)
+    }
 
 @Serializable
 data class DiscordUser(
