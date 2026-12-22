@@ -61,6 +61,59 @@ class SecurityIntegrationTest : IntegrationTestBase({
             response.shouldBeUnauthorizedProblem()
             response.setCookie().single { it.name == "oauth_state" }.value shouldBe ""
         }
+
+        test("/callback without a code is a 401 that clears the state, not a new login") {
+            listOf(
+                "/callback?state=s&error=access_denied",
+                "/callback?state=s",
+            ).forEach { url ->
+                val response = createTestClient { followRedirects = false }.get(url) {
+                    header(HttpHeaders.Cookie, "oauth_state=s")
+                }
+
+                response.status shouldBe HttpStatusCode.Unauthorized
+                response.shouldBeUnauthorizedProblem()
+                response.setCookie().single { it.name == "oauth_state" }.value shouldBe ""
+            }
+        }
+    }
+
+    context("unauthenticated API calls") {
+        test("get a 401 Problem whatever the path or method") {
+            val client = createTestClient { followRedirects = false }
+            listOf(
+                HttpMethod.Get to "/api/v1/todo-lists",
+                HttpMethod.Patch to "/api/v1/todo-lists",
+                HttpMethod.Get to "/api/v1/no-such-path",
+                HttpMethod.Get to "/sessions",
+            ).forEach { (method, path) ->
+                val response = client.request(path) { this.method = method }
+
+                response.status shouldBe HttpStatusCode.Unauthorized
+                val problem = response.body<ProblemDetailsContract>()
+                problem.type shouldBe ProblemDetailsDefaults.Unauthorized.TYPE
+                problem.detail shouldBe ProblemDetailsDefaults.AuthenticationRequired.MESSAGE
+            }
+        }
+    }
+
+    context("unmatched API requests") {
+        test("a method the path doesn't define is a 405 Problem with an Allow header") {
+            val response = createAuthenticatedTestClient().request("/api/v1/todo-lists/${UUID.randomUUID()}") {
+                method = HttpMethod.Patch
+            }
+
+            response.status shouldBe HttpStatusCode.MethodNotAllowed
+            response.headers[HttpHeaders.Allow] shouldBe "GET, PUT, DELETE"
+            response.body<ProblemDetailsContract>().type shouldBe ProblemDetailsDefaults.BadRequest.TYPE
+        }
+
+        test("an unknown path is a 404 Problem") {
+            val response = createAuthenticatedTestClient().get("/api/v1/no-such-path")
+
+            response.status shouldBe HttpStatusCode.NotFound
+            response.body<ProblemDetailsContract>().type shouldBe ProblemDetailsDefaults.NotFound.TYPE
+        }
     }
 
     context("session cookie") {

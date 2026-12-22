@@ -100,7 +100,7 @@ class TodoListControllerIntegrationTest : IntegrationTestBase({
             }
         }
 
-        test("returns 302 for login redirect without a session cookie") {
+        test("returns 401 without a session cookie") {
             val client = createTestClient { followRedirects = false }
 
             val response = client.post(todoListsUrl()) {
@@ -108,8 +108,7 @@ class TodoListControllerIntegrationTest : IntegrationTestBase({
                 setBody(CreateTodoListRequestContract(name = "My List"))
             }
 
-            response.status shouldBe HttpStatusCode.Found
-            response.headers[HttpHeaders.Location] shouldBe "/login"
+            response.status shouldBe HttpStatusCode.Unauthorized
         }
     }
 

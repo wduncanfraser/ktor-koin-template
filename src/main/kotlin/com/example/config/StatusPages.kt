@@ -1,6 +1,7 @@
 package com.example.config
 
 import com.example.authn.OAuthProcessingException
+import com.example.authn.OAuthProviderUnavailableException
 import com.example.core.api.ProblemDetailsDefaults
 import com.example.core.api.exceptions.ProblemDetailsException
 import com.example.generated.api.models.ProblemDetailsContract
@@ -86,6 +87,21 @@ fun StatusPagesConfig.configureStatusPages() {
                         title = statusCode.description,
                         status = statusCode.value,
                         detail = ProblemDetailsDefaults.Unauthorized.MESSAGE,
+                        instance = call.problemInstance()
+                    )
+                )
+            }
+
+            is OAuthProviderUnavailableException -> {
+                logger.error(cause) { "OAuth provider unavailable at uri ${call.request.uri}" }
+                val statusCode = HttpStatusCode.BadGateway
+                call.respondProblem(
+                    statusCode,
+                    ProblemDetailsContract(
+                        type = ProblemDetailsDefaults.BadGateway.TYPE,
+                        title = statusCode.description,
+                        status = statusCode.value,
+                        detail = ProblemDetailsDefaults.BadGateway.MESSAGE,
                         instance = call.problemInstance()
                     )
                 )
