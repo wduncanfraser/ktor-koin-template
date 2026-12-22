@@ -210,6 +210,7 @@ Settings come from environment variables (read by `src/main/resources/applicatio
 | Variable | Default | Meaning |
 |---|---|---|
 | `SERVER_PORT` | `8080` | Listen port |
+| `SERVER_MAX_BODY_BYTES` | `1048576` (1 MiB) | Largest API request body; a larger one is a 413 |
 | `LOG_LEVEL` | `INFO` | Minimum log level |
 | `KTOR_SHUTDOWN_GRACE_PERIOD` / `KTOR_SHUTDOWN_TIMEOUT` | `5000` / `15000` | Shutdown grace period and hard timeout, in ms |
 | `DATABASE_URL` | `r2dbc:postgresql://localhost:5432/todo` | R2DBC URL, without credentials |
@@ -277,15 +278,16 @@ Every error is RFC 9457 Problem Details (`application/problem+json`): `type`, `t
 | 400 | `bad-request` | The body or a parameter can't be parsed: malformed JSON, a missing field, a wrong type, a `pageSize` outside 1–100 or a `page` below 1 |
 | 401 | `unauthorized` | No valid session (`Authentication required`), or sign-in failed (`/callback`: a mismatched `state`, denied consent, a code Discord rejects) |
 | 403 | `forbidden` | The user can read the resource but lacks the permission |
-| 404 | `not-found` | The resource doesn't exist, the user can't read it, or the id isn't a UUID |
+| 404 | `not-found` | The resource doesn't exist, the user can't read it, or the id isn't a hyphenated UUID (any case) |
 | 405 | `bad-request` | The path doesn't define the method; the `Allow` header lists the ones it does |
+| 413 | `bad-request` | The body is over `SERVER_MAX_BODY_BYTES`, whether or not it declares its length |
 | 415 | `bad-request` | The body isn't `application/json` |
-| 422 | `unprocessable-entity` | The service's own rules: an empty name or one over 255 characters, an empty description |
+| 422 | `unprocessable-entity` | The service's own rules: an empty name or one over 255 characters (code points, so an emoji counts once), an empty description |
 | 500 | `server-error` | Anything unexpected. The cause is logged, never returned. |
 | 502 | `bad-gateway` | Discord couldn't be reached or failed during sign-in (`/callback`) |
 
 A request to `/api/v1` or `/sessions` without a valid session gets a 401, checked before the route, so an unknown path or wrong method is a 401 too. A frontend sends the user to `/login` itself; a redirect would take its `fetch` into Discord's login page. `/callback` clears the single-use `oauth_state` cookie whatever the outcome, and one without a `code` (consent denied) is a 401 rather than a new login.
 
-Every response carries `X-Request-Id`: the client's, if it sent a valid one, otherwise a generated one. Log lines written during the request carry it.
+Every response carries `X-Request-Id`: the client's, if it sent a well-formed one (1–128 of `A-Z a-z 0-9 . _ + / = -`), otherwise a generated one. Log lines written during the request carry it.
 
 `GET /sessions` returns `{userId, expiration}` for each of the user's sessions; OAuth tokens stay in Valkey and never reach the browser.

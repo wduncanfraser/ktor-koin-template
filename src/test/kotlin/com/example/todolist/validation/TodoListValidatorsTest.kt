@@ -25,6 +25,12 @@ class TodoListValidatorsTest : FunSpec({
             TodoListForCreate(name = "a".repeat(256), description = null).validate().isErr shouldBe true
         }
 
+        test("name length counts characters, not UTF-16 units") {
+            val emoji = "\uD83D\uDE00"
+            TodoListForCreate(name = emoji.repeat(255), description = null).validate().isOk shouldBe true
+            TodoListForCreate(name = emoji.repeat(256), description = null).validate().isErr shouldBe true
+        }
+
         test("null description passes") {
             TodoListForCreate(name = "Shopping", description = null).validate().isOk shouldBe true
         }
