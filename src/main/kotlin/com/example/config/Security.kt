@@ -7,6 +7,9 @@ import com.example.authn.SessionSummary
 import com.example.authn.consumeOAuthStateCookie
 import com.example.authn.setOAuthStateCookie
 import com.example.authn.UserSession
+import com.example.core.api.ProblemDetailsDefaults
+import com.example.core.api.exceptions.ProblemDetailsException
+import com.example.authn.OAuthProviderUnavailableException
 import io.github.oshai.kotlinlogging.KotlinLogging
 import io.ktor.client.*
 import io.ktor.http.*
@@ -83,8 +86,10 @@ fun Application.configureSecurity(authConfig: AuthenticationConfig) {
                     else -> session
                 }
             }
+            // A 401 Problem, not a redirect: a frontend's fetch would follow a redirect into the provider's login
+            // page. The frontend sends the user to /login itself.
             challenge {
-                call.respondRedirect("/login")
+                throw authenticationRequired()
             }
         }
 
@@ -105,24 +110,14 @@ fun Application.configureSecurity(authConfig: AuthenticationConfig) {
             }
             client = httpClient
             // A failed callback (state missing or mismatched, failed token exchange) would otherwise get
-            // Ktor's empty 401. Route it through StatusPages' OAuthProcessingException handler instead, which
-            // logs it and responds with an RFC 9457 401.
-            fallback = { cause -> oauthCallbackFailed(cause) }
+            // Ktor's empty 401. Route it through StatusPages instead: a 401 Problem when the request or the
+            // provider's answer rejected it, a 502 when the provider couldn't be reached or failed.
+            fallback = { cause -> oauthCallbackFailed(cause, secureCookies) }
         }
     }
 
     routing {
-        authenticate("auth-oauth-discord") {
-            get("/login") {}
-
-            get("/callback") {
-                val principal: OAuthAccessTokenResponse.OAuth2 = call.authentication.principal()
-                    ?: throw OAuthProcessingException("Access token is null in OAuth2 payload")
-                val session = discordOAuthProvider.buildUserSession(principal)
-                call.sessions.set(session)
-                call.respondRedirect(authConfig.oAuth.postLoginRedirectUrl)
-            }
-        }
+        oauthRoutes(discordOAuthProvider, authConfig.oAuth.postLoginRedirectUrl, secureCookies)
 
         authenticate("auth-session") {
             get("/sessions") {
@@ -141,8 +136,67 @@ fun Application.configureSecurity(authConfig: AuthenticationConfig) {
     }
 }
 
-private fun oauthCallbackFailed(cause: AuthenticationFailedCause.Error): Nothing =
-    throw OAuthProcessingException("OAuth callback failed: ${cause.message}")
+/** `/login` and `/callback`. */
+private fun Route.oauthRoutes(
+    discordOAuthProvider: DiscordOAuthProvider,
+    postLoginRedirectUrl: String,
+    secureCookies: Boolean,
+) {
+    authenticate("auth-oauth-discord") {
+        get("/login") {}
+
+        // Only a callback with a code reaches Ktor's OAuth; one without (consent denied, a stale link) would
+        // otherwise start a new login. See the plain /callback route below.
+        param("code") {
+            get("/callback") {
+                val principal: OAuthAccessTokenResponse.OAuth2 = call.authentication.principal()
+                    ?: throw OAuthProcessingException("Access token is null in OAuth2 payload")
+                val session = discordOAuthProvider.buildUserSession(principal)
+                call.sessions.set(session)
+                call.respondRedirect(postLoginRedirectUrl)
+            }
+        }
+    }
+
+    get("/callback") {
+        call.consumeOAuthStateCookie(null, secureCookies)
+        throw OAuthProcessingException("OAuth callback has no code: ${call.request.queryParameters["error"]}")
+    }
+}
+
+private fun ApplicationCall.oauthCallbackFailed(
+    cause: AuthenticationFailedCause.Error,
+    secureCookies: Boolean,
+): Nothing {
+    // An `error` callback never reaches verifyState, which clears the single-use state cookie.
+    if (cause is OAuth2RedirectError) consumeOAuthStateCookie(null, secureCookies)
+    throw oauthCallbackFailure(cause)
+}
+
+private fun authenticationRequired() = ProblemDetailsException(
+    type = ProblemDetailsDefaults.Unauthorized.TYPE,
+    statusCode = HttpStatusCode.Unauthorized,
+    message = ProblemDetailsDefaults.AuthenticationRequired.MESSAGE,
+)
+
+/**
+ * Ktor reports a failed token request as an [AuthenticationFailedCause.Error] whose message names the exception.
+ * An [io.ktor.server.auth.OAuth2Exception] other than a missing access token means the request or the provider's
+ * answer rejected it (state mismatch, invalid grant, an OAuth error code); anything else (no answer, a 5xx, an
+ * unreadable or incomplete response) means the provider is unavailable.
+ */
+internal fun oauthCallbackFailure(cause: AuthenticationFailedCause.Error): RuntimeException {
+    val rejected = cause is OAuth2InvalidGrantError || cause is OAuth2RedirectError ||
+        (OAUTH2_EXCEPTION in cause.message && MISSING_ACCESS_TOKEN !in cause.message)
+    return if (rejected) {
+        OAuthProcessingException("OAuth callback failed: ${cause.message}")
+    } else {
+        OAuthProviderUnavailableException("OAuth token request failed: ${cause.message}")
+    }
+}
+
+private const val OAUTH2_EXCEPTION = "OAuth2Exception"
+private const val MISSING_ACCESS_TOKEN = $$"OAuth2Exception$MissingAccessToken"
 
 @Serializable
 data class AuthenticationConfig(

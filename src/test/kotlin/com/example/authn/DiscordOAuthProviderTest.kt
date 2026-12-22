@@ -41,13 +41,21 @@ class DiscordOAuthProviderTest : FunSpec({
         session.refreshToken shouldBe "refresh-token"
     }
 
-    test("a failed or unreadable identity lookup is an OAuth failure, not a server error") {
+    test("a token Discord rejects is an OAuth failure") {
+        listOf(HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden).forEach { status ->
+            shouldThrow<OAuthProcessingException> {
+                provider(status, """{"message":"Unauthorized"}""").buildUserSession(principal)
+            }
+        }
+    }
+
+    test("a failed or unreadable identity lookup means Discord is unavailable") {
         listOf(
-            HttpStatusCode.Unauthorized to """{"message":"401: Unauthorized"}""",
             HttpStatusCode.InternalServerError to "",
+            HttpStatusCode.TooManyRequests to "",
             HttpStatusCode.OK to """{"unexpected":true}""",
         ).forEach { (status, body) ->
-            shouldThrow<OAuthProcessingException> {
+            shouldThrow<OAuthProviderUnavailableException> {
                 provider(status, body).buildUserSession(principal)
             }
         }

@@ -197,13 +197,12 @@ class TodoControllerIntegrationTest : IntegrationTestBase({
             }
         }
 
-        test("returns 302 for login redirect without a session cookie") {
+        test("returns 401 without a session cookie") {
             val client = createTestClient { followRedirects = false }
 
             val response = client.get(TODOS_URL)
 
-            response.status shouldBe HttpStatusCode.Found
-            response.headers[HttpHeaders.Location] shouldBe "/login"
+            response.status shouldBe HttpStatusCode.Unauthorized
         }
 
         test("only returns todos belonging to the authenticated user") {

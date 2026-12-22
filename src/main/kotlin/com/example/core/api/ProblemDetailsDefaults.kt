@@ -16,6 +16,17 @@ object ProblemDetailsDefaults {
         const val MESSAGE = "Authentication failed, please try again"
     }
 
+    /** A request without a valid session. Uses [Unauthorized]'s type. */
+    object AuthenticationRequired {
+        const val MESSAGE = "Authentication required"
+    }
+
+    /** An identity provider that failed or couldn't be reached during sign-in: not the user's fault. */
+    object BadGateway {
+        const val TYPE = "https://example.com/errors/bad-gateway"
+        const val MESSAGE = "Sign-in provider unavailable, please try again later"
+    }
+
     object NotFound {
         const val TYPE = "https://example.com/errors/not-found"
     }
