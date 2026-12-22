@@ -12,9 +12,11 @@ import io.kotest.matchers.string.shouldStartWith
 import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
+import io.lettuce.core.api.StatefulRedisConnection
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import org.koin.ktor.ext.get
 import java.util.UUID
 
 class SecurityIntegrationTest : IntegrationTestBase({
@@ -149,6 +151,38 @@ class SecurityIntegrationTest : IntegrationTestBase({
             sessions.size shouldBe 1
             sessions.single().jsonObject.keys shouldBe setOf("userId", "expiration")
             body shouldContain userId
+        }
+
+        test("is empty, not an error, when the user's session index is gone") {
+            val userId = "sessions-user-${UUID.randomUUID()}"
+            val client = createAuthenticatedTestClient(defaultTestSession().copy(userId = userId))
+            application.get<StatefulRedisConnection<String, String>>().sync()
+                .del(RedisSessionStorage.buildUserSessionsKey(userId))
+
+            val response = client.get("/sessions")
+
+            response.status shouldBe HttpStatusCode.OK
+            Json.parseToJsonElement(response.bodyAsText()).jsonArray.size shouldBe 0
+        }
+    }
+
+    context("X-Request-Id") {
+        suspend fun echoed(incoming: String): String? =
+            createAuthenticatedTestClient().get("/api/v1/todo-lists") {
+                header(HttpHeaders.XRequestId, incoming)
+            }.headers[HttpHeaders.XRequestId]
+
+        test("keeps 1 to 128 of A-Z a-z 0-9 . _ + / = -") {
+            echoed("A.b_c+d/e=-1") shouldBe "A.b_c+d/e=-1"
+            echoed("r".repeat(128)) shouldBe "r".repeat(128)
+        }
+
+        test("replaces anything else with a generated id") {
+            for (incoming in listOf("r".repeat(129), "has space", "semi;colon")) {
+                val id = echoed(incoming)
+                id shouldNotBe incoming
+                id?.length shouldBe 32
+            }
         }
     }
 })

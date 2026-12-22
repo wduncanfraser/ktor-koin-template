@@ -11,6 +11,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.plugins.BadRequestException
 import io.ktor.server.plugins.CannotTransformContentToTypeException
+import io.ktor.server.plugins.PayloadTooLargeException
 import io.ktor.server.plugins.UnsupportedMediaTypeException
 import io.ktor.server.plugins.callid.callId
 import io.ktor.server.plugins.statuspages.StatusPagesConfig
@@ -37,77 +38,76 @@ suspend fun ApplicationCall.respondProblem(
     )
 }
 
+/** Responds with a Problem Details body for [status], titled by its description. */
+private suspend fun ApplicationCall.respondProblem(status: HttpStatusCode, type: String, detail: String) =
+    respondProblem(
+        status,
+        ProblemDetailsContract(
+            type = type,
+            title = status.description,
+            status = status.value,
+            detail = detail,
+            instance = problemInstance(),
+        ),
+    )
+
+/** Ktor wraps a body cut off at the limit while it's read in a [BadRequestException]. */
+private fun Throwable.isPayloadTooLarge() = generateSequence(this) { it.cause }.any { it is PayloadTooLargeException }
+
 /**
  * Configure status pages for RFC 9457 [ProblemDetailsContract]
  */
 fun StatusPagesConfig.configureStatusPages() {
     exception<Throwable> { call, cause ->
-        when (cause) {
-            is BadRequestException -> {
-                logger.debug(cause) { "Bad request at uri ${call.request.uri}" }
-
-                val rootCause = cause.cause ?: cause
-                val statusCode = HttpStatusCode.BadRequest
-
+        when {
+            cause.isPayloadTooLarge() -> {
+                logger.debug(cause) { "Request body too large at uri ${call.request.uri}" }
                 call.respondProblem(
-                    statusCode,
-                    ProblemDetailsContract(
-                        type = ProblemDetailsDefaults.BadRequest.TYPE,
-                        title = statusCode.description,
-                        status = statusCode.value,
-                        detail = rootCause.localizedMessage,
-                        instance = call.problemInstance()
-                    )
+                    HttpStatusCode.PayloadTooLarge,
+                    ProblemDetailsDefaults.BadRequest.TYPE,
+                    ProblemDetailsDefaults.PayloadTooLarge.MESSAGE,
+                )
+            }
+
+            cause is BadRequestException -> {
+                logger.debug(cause) { "Bad request at uri ${call.request.uri}" }
+                val rootCause = cause.cause ?: cause
+                call.respondProblem(
+                    HttpStatusCode.BadRequest,
+                    ProblemDetailsDefaults.BadRequest.TYPE,
+                    rootCause.localizedMessage,
                 )
             }
 
             // No converter accepts the request's Content-Type (missing, or not application/json).
-            is UnsupportedMediaTypeException, is CannotTransformContentToTypeException -> {
+            cause is UnsupportedMediaTypeException || cause is CannotTransformContentToTypeException -> {
                 logger.debug(cause) { "Unsupported media type at uri ${call.request.uri}" }
-                val statusCode = HttpStatusCode.UnsupportedMediaType
                 call.respondProblem(
-                    statusCode,
-                    ProblemDetailsContract(
-                        type = ProblemDetailsDefaults.BadRequest.TYPE,
-                        title = statusCode.description,
-                        status = statusCode.value,
-                        detail = ProblemDetailsDefaults.UnsupportedMediaType.MESSAGE,
-                        instance = call.problemInstance()
-                    )
+                    HttpStatusCode.UnsupportedMediaType,
+                    ProblemDetailsDefaults.BadRequest.TYPE,
+                    ProblemDetailsDefaults.UnsupportedMediaType.MESSAGE,
                 )
             }
 
-            is OAuthProcessingException -> {
+            cause is OAuthProcessingException -> {
                 logger.warn(cause) { "OAuth processing failed at uri ${call.request.uri}" }
-                val statusCode = HttpStatusCode.Unauthorized
                 call.respondProblem(
-                    statusCode,
-                    ProblemDetailsContract(
-                        type = ProblemDetailsDefaults.Unauthorized.TYPE,
-                        title = statusCode.description,
-                        status = statusCode.value,
-                        detail = ProblemDetailsDefaults.Unauthorized.MESSAGE,
-                        instance = call.problemInstance()
-                    )
+                    HttpStatusCode.Unauthorized,
+                    ProblemDetailsDefaults.Unauthorized.TYPE,
+                    ProblemDetailsDefaults.Unauthorized.MESSAGE,
                 )
             }
 
-            is OAuthProviderUnavailableException -> {
+            cause is OAuthProviderUnavailableException -> {
                 logger.error(cause) { "OAuth provider unavailable at uri ${call.request.uri}" }
-                val statusCode = HttpStatusCode.BadGateway
                 call.respondProblem(
-                    statusCode,
-                    ProblemDetailsContract(
-                        type = ProblemDetailsDefaults.BadGateway.TYPE,
-                        title = statusCode.description,
-                        status = statusCode.value,
-                        detail = ProblemDetailsDefaults.BadGateway.MESSAGE,
-                        instance = call.problemInstance()
-                    )
+                    HttpStatusCode.BadGateway,
+                    ProblemDetailsDefaults.BadGateway.TYPE,
+                    ProblemDetailsDefaults.BadGateway.MESSAGE,
                 )
             }
 
-            is ProblemDetailsException -> {
+            cause is ProblemDetailsException -> {
                 logger.debug(cause.cause) { "Problem details in exception" }
                 call.respondProblem(
                     cause.statusCode,
@@ -124,19 +124,12 @@ fun StatusPagesConfig.configureStatusPages() {
 
             else -> {
                 logger.error(cause) { "Unhandled exception in controller" }
-                val statusCode = HttpStatusCode.InternalServerError
                 call.respondProblem(
-                    statusCode,
-                    ProblemDetailsContract(
-                        type = ProblemDetailsDefaults.ServerError.TYPE,
-                        title = statusCode.description,
-                        status = statusCode.value,
-                        detail = ProblemDetailsDefaults.ServerError.MESSAGE,
-                        instance = call.problemInstance()
-                    )
+                    HttpStatusCode.InternalServerError,
+                    ProblemDetailsDefaults.ServerError.TYPE,
+                    ProblemDetailsDefaults.ServerError.MESSAGE,
                 )
             }
         }
     }
-
 }

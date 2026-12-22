@@ -44,6 +44,11 @@ object ProblemDetailsDefaults {
         const val TYPE = "https://example.com/errors/bad-request"
     }
 
+    /** A request body over the configured limit. Uses [BadRequest]'s type. */
+    object PayloadTooLarge {
+        const val MESSAGE = "Request body too large"
+    }
+
     /** A request body whose Content-Type is missing or not one the API accepts. Uses [BadRequest]'s type. */
     object UnsupportedMediaType {
         const val MESSAGE = "Unsupported media type"

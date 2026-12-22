@@ -22,6 +22,11 @@ import org.koin.dsl.module
 import org.koin.ktor.ext.inject
 
 private const val CALL_ID_LENGTH = 32
+private const val MAX_INCOMING_CALL_ID_LENGTH = 128
+
+/** `+/=` keep base64 ids from proxies. */
+private const val INCOMING_CALL_ID_CHARS =
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._+/=-"
 
 val monitoringModule = module {
     single<PrometheusMeterRegistry> { PrometheusMeterRegistry(PrometheusConfig.DEFAULT) }
@@ -35,6 +40,8 @@ fun Application.configureMonitoring() {
     install(CallId) {
         header(HttpHeaders.XRequestId)
         generate(CALL_ID_LENGTH, "0123456789abcdef")
+        // An incoming id is kept only if it's safe to log and echo back; otherwise one is generated.
+        verify { id -> id.length in 1..MAX_INCOMING_CALL_ID_LENGTH && id.all { it in INCOMING_CALL_ID_CHARS } }
     }
 
     install(CallLogging) {
