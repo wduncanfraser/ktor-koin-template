@@ -23,11 +23,17 @@ class DiscordOAuthProvider(
 ) {
     suspend fun buildUserSession(principal: OAuthAccessTokenResponse.OAuth2): UserSession {
         val accessToken = principal.accessToken
-        val profile = httpClient.get("https://discord.com/api/oauth2/@me") {
-            headers[HttpHeaders.Authorization] = "Bearer $accessToken"
-            expectSuccess = true
+        @Suppress("TooGenericExceptionCaught")
+        val body = try {
+            httpClient.get("https://discord.com/api/oauth2/@me") {
+                headers[HttpHeaders.Authorization] = "Bearer $accessToken"
+                expectSuccess = true
+            }.body<DiscordAuthorizationResponse>()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            throw OAuthProcessingException("Discord identity lookup failed", e)
         }
-        val body = profile.body<DiscordAuthorizationResponse>()
         logger.debug { "OAuth profile received for userId=${body.user.id} username=${body.user.username}" }
         return UserSession(
             userId = body.user.id,
