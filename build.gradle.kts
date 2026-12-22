@@ -125,6 +125,7 @@ testing {
 
             dependencies {
                 implementation.bundle(libs.bundles.kotest)
+                implementation(libs.ktor.client.mock)
             }
         }
 

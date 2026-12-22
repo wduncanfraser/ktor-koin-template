@@ -9,6 +9,8 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.plugins.BadRequestException
+import io.ktor.server.plugins.CannotTransformContentToTypeException
+import io.ktor.server.plugins.UnsupportedMediaTypeException
 import io.ktor.server.plugins.callid.callId
 import io.ktor.server.plugins.statuspages.StatusPagesConfig
 import io.ktor.server.request.uri
@@ -53,6 +55,22 @@ fun StatusPagesConfig.configureStatusPages() {
                         title = statusCode.description,
                         status = statusCode.value,
                         detail = rootCause.localizedMessage,
+                        instance = call.problemInstance()
+                    )
+                )
+            }
+
+            // No converter accepts the request's Content-Type (missing, or not application/json).
+            is UnsupportedMediaTypeException, is CannotTransformContentToTypeException -> {
+                logger.debug(cause) { "Unsupported media type at uri ${call.request.uri}" }
+                val statusCode = HttpStatusCode.UnsupportedMediaType
+                call.respondProblem(
+                    statusCode,
+                    ProblemDetailsContract(
+                        type = ProblemDetailsDefaults.BadRequest.TYPE,
+                        title = statusCode.description,
+                        status = statusCode.value,
+                        detail = ProblemDetailsDefaults.UnsupportedMediaType.MESSAGE,
                         instance = call.problemInstance()
                     )
                 )

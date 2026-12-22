@@ -33,6 +33,11 @@ object ProblemDetailsDefaults {
         const val TYPE = "https://example.com/errors/bad-request"
     }
 
+    /** A request body whose Content-Type is missing or not one the API accepts. Uses [BadRequest]'s type. */
+    object UnsupportedMediaType {
+        const val MESSAGE = "Unsupported media type"
+    }
+
     object ServerError {
         const val TYPE = "https://example.com/errors/server-error"
         const val MESSAGE = "Unhandled error, please try again later"

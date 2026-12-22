@@ -1,6 +1,7 @@
 package com.example.todolist.api
 
 import com.example.IntegrationTestBase
+import com.example.core.api.ProblemDetailsDefaults
 import com.example.core.authorization.AuthorizationResource
 import com.example.core.authorization.AuthorizationService
 import com.example.core.authorization.AuthorizationTuple
@@ -24,6 +25,7 @@ import io.kotest.matchers.string.shouldContain
 import io.ktor.client.call.*
 import io.ktor.client.request.*
 import io.ktor.http.*
+import io.ktor.http.content.ByteArrayContent
 import org.koin.ktor.ext.get
 import java.util.UUID
 
@@ -75,6 +77,26 @@ class TodoListControllerIntegrationTest : IntegrationTestBase({
             assertSoftly(problem) {
                 status shouldBe HttpStatusCode.UnprocessableEntity.value
                 errors?.get("name") shouldNotBe null
+            }
+        }
+
+        test("returns 415 for a body that isn't JSON") {
+            val client = createAuthenticatedTestClient()
+            val body = """{"name":"My List"}""".toByteArray()
+
+            for (contentType in listOf(ContentType.Text.Plain, null)) {
+                val response = client.post(todoListsUrl()) {
+                    setBody(ByteArrayContent(body, contentType))
+                }
+
+                response.status shouldBe HttpStatusCode.UnsupportedMediaType
+                response.contentType()?.withoutParameters() shouldBe ContentType.Application.ProblemJson
+                val problem = response.body<ProblemDetailsContract>()
+                assertSoftly(problem) {
+                    type shouldBe ProblemDetailsDefaults.BadRequest.TYPE
+                    status shouldBe HttpStatusCode.UnsupportedMediaType.value
+                    detail shouldBe ProblemDetailsDefaults.UnsupportedMediaType.MESSAGE
+                }
             }
         }
 
