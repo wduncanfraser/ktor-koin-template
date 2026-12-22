@@ -284,6 +284,7 @@ net.bytebuddy:byte-buddy:1.17.6=integrationTestRuntimeClasspath,testRuntimeClass
 net.java.dev.jna:jna-platform:5.9.0=integrationTestCompileClasspath,integrationTestRuntimeClasspath,testCompileClasspath,testRuntimeClasspath
 net.java.dev.jna:jna:5.18.1=integrationTestCompileClasspath,integrationTestRuntimeClasspath
 net.java.dev.jna:jna:5.9.0=testCompileClasspath,testRuntimeClasspath
+net.logstash.logback:logstash-logback-encoder:9.0=integrationTestRuntimeClasspath,runtimeClasspath,testRuntimeClasspath
 net.mamoe.yamlkt:yamlkt-jvm:0.13.0=compileClasspath,integrationTestCompileClasspath,integrationTestRuntimeClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
 net.mamoe.yamlkt:yamlkt:0.13.0=compileClasspath,integrationTestCompileClasspath,integrationTestRuntimeClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
 net.thauvin.erik.urlencoder:urlencoder-lib-jvm:1.6.0=integrationTestRuntimeClasspath,runtimeClasspath,testRuntimeClasspath

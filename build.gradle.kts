@@ -89,6 +89,7 @@ dependencies {
     // Logging
     implementation(libs.kotlin.logging.jvm)
     implementation(libs.logback.classic)
+    runtimeOnly(libs.logstash.logback.encoder)
 
     // OpenFGA
     implementation(libs.openfga.sdk)

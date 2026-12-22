@@ -1,16 +1,20 @@
 <configuration>
     <appender name="STDOUT" class="ch.qos.logback.core.ConsoleAppender">
-        <encoder>
-            <!-- call-id: app request id (X-Request-Id). trace_id: OpenTelemetry trace, so logs
-                 correlate with traces in Grafana/Tempo. trace_id is blank when no span is active. -->
-            <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %X{call-id} trace_id=%X{trace_id} %-5level %logger{36} - %msg%n</pattern>
+        <!-- One JSON object per line. MDC entries become top-level fields: request_id (X-Request-Id) and the
+             active span's trace_id/span_id, so logs correlate with traces. They're absent outside a request. -->
+        <encoder class="net.logstash.logback.encoder.LogstashEncoder">
+            <fieldNames>
+                <version>[ignore]</version>
+                <levelValue>[ignore]</levelValue>
+            </fieldNames>
         </encoder>
     </appender>
     <!-- Copies the active span's trace_id/span_id/trace_flags into MDC before delegating to STDOUT. -->
     <appender name="OTEL" class="io.opentelemetry.instrumentation.logback.mdc.v1_0.OpenTelemetryAppender">
         <appender-ref ref="STDOUT"/>
     </appender>
-    <root level="INFO">
+    <!-- LOG_LEVEL sets the minimum level (TRACE, DEBUG, INFO, WARN, ERROR). -->
+    <root level="${LOG_LEVEL:-INFO}">
         <appender-ref ref="OTEL"/>
     </root>
     <logger name="org.eclipse.jetty" level="INFO"/>

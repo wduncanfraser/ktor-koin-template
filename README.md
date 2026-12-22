@@ -38,7 +38,7 @@ An opinionated Ktor template for async Kotlin web services. Encodes an API-first
 - Cohort — health checks (`/health`)
 - Micrometer + Prometheus (`/metrics`)
 - OpenTelemetry — distributed tracing (OTLP)
-- Logback + kotlin-logging
+- Logback + kotlin-logging, JSON output (logstash-logback-encoder)
 
 **Testing**
 
@@ -108,7 +108,7 @@ In `docker compose`, OpenFGA persists to the shared Postgres instance (its own `
 
 ## Observability
 
-Three signals: **metrics** on Micrometer → Prometheus (`/metrics`), **health** on Cohort (`/health`), and **distributed tracing** on OpenTelemetry. Traces and logs cross-correlate — every log line carries the active `trace_id` (see `logback.xml`), so a trace leads straight to its logs and back.
+Three signals: **metrics** on Micrometer → Prometheus (`/metrics`), **health** on Cohort (`/health`), and **distributed tracing** on OpenTelemetry. Logs are JSON on stdout, one object per line (logstash-logback-encoder, configured in `logback.xml`). Lines written during a request carry its `request_id` and the active `trace_id`/`span_id`, so a trace leads straight to its logs and back.
 
 Tracing is set up in `config/Tracing.kt`. A single `OpenTelemetry` instance is built by the SDK autoconfigure module — so exporter, endpoint, sampler, and service name all come from the standard `OTEL_*` environment variables — and injected via Koin into the instrumentation. Spans are produced for:
 
@@ -209,6 +209,8 @@ Settings come from environment variables (read by `src/main/resources/applicatio
 
 | Variable | Default | Meaning |
 |---|---|---|
+| `SERVER_PORT` | `8080` | Listen port |
+| `LOG_LEVEL` | `INFO` | Minimum log level |
 | `KTOR_SHUTDOWN_GRACE_PERIOD` / `KTOR_SHUTDOWN_TIMEOUT` | `5000` / `15000` | Shutdown grace period and hard timeout, in ms |
 | `DATABASE_URL` | `r2dbc:postgresql://localhost:5432/todo` | R2DBC URL, without credentials |
 | `DATABASE_USER` / `DATABASE_PASSWORD` | `todo` / `todo` | Database role and password |
