@@ -19,14 +19,14 @@ An opinionated Ktor template for async Kotlin web services. Encodes an API-first
 
 **Database**
 
-- PostgreSQL 18
+- PostgreSQL
 - jOOQ — type-safe SQL with code generation from live schema
 - R2DBC + R2DBC Pool (non-blocking driver)
 - dbmate — SQL migration runner
 
 **Cache / Sessions**
 
-- Valkey 8.1 (Redis fork) via Lettuce
+- Valkey (Redis fork) via Lettuce
 - Session-based OAuth2 authentication (Discord provider); the OAuth `state` is bound to the browser with a short-lived cookie (login CSRF protection), and `GET /sessions` lists a user's sessions without their OAuth tokens
 
 **Authorization**
@@ -170,13 +170,15 @@ By default it waits for the database, runs `dbmate migrate --strict` (applies pe
 ./gradlew integrationTest
 ```
 
-- Testcontainers spins up PostgreSQL 18 + Valkey 8.1 + OpenFGA automatically
+- Testcontainers spins up PostgreSQL, Valkey and OpenFGA automatically
 - dbmate migrations are applied inside the containers before tests run
 - Each test truncates tables in `beforeEach` for isolation
 - Tests exercise the full HTTP stack via Ktor's `testApplication`
 - Includes user-isolation tests verifying cross-user data access is denied
 
 Docker must be running for integration tests.
+
+**Load test** (`e2e/`) — a k6 script that runs a fixed CRUD workload and cleans up after itself. It needs a session cookie; see [`e2e/README.md`](e2e/README.md).
 
 ## Running Locally
 
@@ -200,6 +202,27 @@ docker compose up
 ```
 
 App starts on `http://localhost:8080`. Swagger UI at `http://localhost:8080/swagger`. Tracing is instrumented but exports nowhere by default — see [Observability](#observability) to send traces to an OTLP backend.
+
+## Configuration
+
+Settings come from environment variables (read by `src/main/resources/application.yaml`); unset ones take the defaults.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `KTOR_SHUTDOWN_GRACE_PERIOD` / `KTOR_SHUTDOWN_TIMEOUT` | `5000` / `15000` | Shutdown grace period and hard timeout, in ms |
+| `DATABASE_URL` | `r2dbc:postgresql://localhost:5432/todo` | R2DBC URL, without credentials |
+| `DATABASE_USER` / `DATABASE_PASSWORD` | `todo` / `todo` | Database role and password |
+| `DATABASE_POOLSIZE` | `10` | Pool connections (fixed size) |
+| `REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD` | `localhost` / `6379` / `valkey` | Valkey, for sessions |
+| `OPENFGA_APIURL` | `http://localhost:8081` | OpenFGA's API |
+| `OPENFGA_STORENAME` / `OPENFGA_STOREID` | `todo` / unset | The store; set the id in any shared environment |
+| `CORS_ALLOWEDHOSTS` | `localhost:5173` | Comma-separated hosts allowed to call the API |
+| `AUTHENTICATION_SESSIONCOOKIENAME` | `example-cookie-id` | The session cookie's name |
+| `AUTHENTICATION_SESSIONSIGNINGKEY` | a development key | Hex key that signs session cookies; set your own anywhere shared |
+| `AUTHENTICATION_OAUTH_CLIENTID` / `_CLIENTSECRET` | unset | The Discord application's credentials |
+| `AUTHENTICATION_OAUTH_CALLBACKURL` | `http://localhost:8080/callback` | Where Discord sends the browser back; `https` makes the session cookie `Secure` |
+| `AUTHENTICATION_OAUTH_POSTLOGINREDIRECTURL` | `http://localhost:5173` | Where the browser goes after signing in |
+| `OTEL_*` | export off | Standard OpenTelemetry SDK settings; see [Observability](#observability) |
 
 ## Build & Test Commands
 
@@ -233,7 +256,7 @@ After changing the contract source files, run `./contracts/build.sh` to rebundle
 
 ## Continuous Integration
 
-CI runs in `.github/workflows/delivery.yml` (lint, tests, codegen verification, Docker build + Trivy scan), gated by the `required-pr-checks` status.
+CI runs in `.github/workflows/delivery.yml` (lint, tests, codegen verification, Docker build + Trivy scan), gated by the `required-pr-checks` status. Tests upload Kover coverage to Codecov (`codecov.yml`; needs a `CODECOV_TOKEN` secret), and `dependency-submission` sends the resolved Gradle dependency graph to GitHub, so Dependabot alerts cover transitive dependencies.
 
 Merges are serialized through a [Mergify](https://mergify.com/) merge queue (`.mergify.yml`): each PR is re-tested against the latest `main` before it lands, so concurrently-green PRs can't break `main` or drift `gradle.lockfile`. Dependabot PRs that state a patch or minor update queue automatically once green; major updates, updates without that metadata (such as `docker-compose` image bumps) and all other PRs are queued manually with `@mergifyio queue`.
 
@@ -242,3 +265,23 @@ Dependabot changes some files but not the ones derived from them, so `.github/wo
 Container images are pinned in `compose.yaml` and the Dockerfiles, which Dependabot updates, and copied into the integration tests (`IntegrationTestBase`) and the workflow's `services:`, which it can't see. `scripts/check-image-pins.sh` fails CI (`lint-image-pins`) when a copy's tag differs; on Dependabot PRs `dependabot-fixups.yml` runs it with `--fix` to update the copies, so CI tests the new image.
 
 **Forking this template:** the merge queue requires the Mergify GitHub App to be installed on your repo — install it from the [GitHub Marketplace](https://github.com/marketplace/mergify) and grant it access. Without it, `.mergify.yml` is inert and PRs merge manually.
+
+## API Behavior
+
+Every error is RFC 9457 Problem Details (`application/problem+json`): `type`, `title` (the status text), `status`, `detail`, `instance` (`urn:request:<request id>`) and, for field errors, `errors` (field → messages).
+
+| Status | `type` (under `https://example.com/errors/`) | When |
+|---|---|---|
+| 400 | `bad-request` | The body or a parameter can't be parsed: malformed JSON, a missing field, a wrong type, a `pageSize` outside 1–100 or a `page` below 1 |
+| 401 | `unauthorized` | Sign-in failed (`/callback`) |
+| 403 | `forbidden` | The user can read the resource but lacks the permission |
+| 404 | `not-found` | The resource doesn't exist, the user can't read it, or the id isn't a UUID |
+| 415 | `bad-request` | The body isn't `application/json` |
+| 422 | `unprocessable-entity` | The service's own rules: an empty name or one over 255 characters, an empty description |
+| 500 | `server-error` | Anything unexpected. The cause is logged, never returned. |
+
+A request without a valid session gets `302 Found` to `/login`, not a 401: the API serves a browser frontend. For API clients that aren't browsers, return a 401 Problem Details from the session `challenge` in `config/Security.kt` instead.
+
+Every response carries `X-Request-Id`: the client's, if it sent a valid one, otherwise a generated one. Log lines written during the request carry it.
+
+`GET /sessions` returns `{userId, expiration}` for each of the user's sessions; OAuth tokens stay in Valkey and never reach the browser.

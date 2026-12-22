@@ -99,6 +99,14 @@ dbmate up          # Apply pending migrations
 
 Image tags live in `compose.yaml` and the Dockerfiles (Dependabot-tracked) and are copied into `IntegrationTestBase` and workflow `services:`. `scripts/check-image-pins.sh` fails CI if a copy differs; `--fix` rewrites the copies. Change an image tag in `compose.yaml`/the Dockerfile first, then run `scripts/check-image-pins.sh --fix`.
 
+## Ported templates
+
+go-service-template and rust-service-template serve the same API on the same database schema. Each has a
+`docs/kotlin-parity.md` listing the files kept identical with this repository (`contracts/`, `db/migrations/`,
+`db/Dockerfile`, `fga/`, `e2e/`, `.env.example`, ...) and the deliberate behavioral differences. A change to a shared
+file or to behavior listed there belongs in the ports too. Comparisons with the ports belong only in their parity docs:
+this README and the code comments describe this template on its own.
+
 ## Style
 
 - Max line length: 120 characters
