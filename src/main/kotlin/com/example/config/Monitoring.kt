@@ -38,7 +38,9 @@ fun Application.configureMonitoring() {
     }
 
     install(CallLogging) {
-        callIdMdc("call-id")
+        callIdMdc("request_id")
+        // Logs are JSON: ANSI colour codes would end up inside the message field.
+        disableDefaultColors()
     }
 
     // Health checks for health endpoint
