@@ -5,6 +5,7 @@
 package com.example.generated.db.indexes
 
 
+import com.example.generated.db.tables.IdempotencyKey
 import com.example.generated.db.tables.Job
 import com.example.generated.db.tables.Todo
 import com.example.generated.db.tables.TodoList
@@ -19,6 +20,7 @@ import org.jooq.impl.Internal
 // INDEX definitions
 // -------------------------------------------------------------------------
 
+val IDX_IDEMPOTENCY_KEY_CREATED_AT: Index = Internal.createIndex(DSL.name("idx_idempotency_key_created_at"), IdempotencyKey.IDEMPOTENCY_KEY, arrayOf(IdempotencyKey.IDEMPOTENCY_KEY.CREATED_AT), false)
 val IDX_JOB_DUE: Index = Internal.createIndex(DSL.name("idx_job_due"), Job.JOB, arrayOf(Job.JOB.RUN_AT), false)
 val IDX_TODO_CREATED_BY_USER_ID: Index = Internal.createIndex(DSL.name("idx_todo_created_by_user_id"), Todo.TODO, arrayOf(Todo.TODO.CREATED_BY_USER_ID), false)
 val IDX_TODO_LIST_CREATED_BY_USER_ID: Index = Internal.createIndex(DSL.name("idx_todo_list_created_by_user_id"), TodoList.TODO_LIST, arrayOf(TodoList.TODO_LIST.CREATED_BY_USER_ID), false)

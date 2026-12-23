@@ -4,6 +4,7 @@ import com.example.authn.authNModule
 import com.example.config.AuthenticationConfig
 import com.example.config.CorsConfig
 import com.example.config.DatabaseConfig
+import com.example.config.IdempotencyConfig
 import com.example.config.JobsConfig
 import com.example.config.OpenFgaConfig
 import com.example.config.RedisConfig
@@ -17,6 +18,7 @@ import com.example.config.configureSerialization
 import com.example.config.configureStatusPages
 import com.example.config.configureTracing
 import com.example.config.databaseModule
+import com.example.config.idempotencyModule
 import com.example.config.jobsModule
 import com.example.config.monitoringModule
 import com.example.config.openFgaModule
@@ -70,6 +72,7 @@ fun Application.integrationTestModule(
             openFgaModule(openFgaConfig),
             // No workers: tests run jobs themselves (IntegrationTestBase.runDueJobs).
             jobsModule(JobsConfig(workers = 0)),
+            idempotencyModule(IdempotencyConfig()),
             todoModule,
             todoListModule,
         )

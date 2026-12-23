@@ -37,6 +37,9 @@ jobs:
   retention: ${JOBS_RETENTION:336h}
   # How long an idle worker waits before looking for due jobs again.
   pollInterval: ${JOBS_POLL_INTERVAL:1s}
+idempotency:
+  # How long an Idempotency-Key is remembered; a retry after this creates again.
+  ttl: ${IDEMPOTENCY_TTL:24h}
 openfga:
   apiUrl: ${OPENFGA_APIURL:http://localhost:8081}
   storeName: ${OPENFGA_STORENAME:todo}

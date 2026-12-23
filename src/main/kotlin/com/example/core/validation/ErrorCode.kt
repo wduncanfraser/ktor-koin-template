@@ -4,6 +4,7 @@ package com.example.core.validation
 enum class ErrorCode {
     FIELD_REQUIRED,
     GENERIC_VALIDATION_ERROR,
+    IDEMPOTENCY_KEY_REUSED,
     INVALID_FORMAT,
     INVALID_SIZE,
     REQUEST_DESERIALIZATION_ERROR,

@@ -169,7 +169,7 @@ abstract class IntegrationTestBase(body: IntegrationTestBase.() -> Unit = {}) : 
     private var fgaClient: OpenFgaClient? = null
 
     companion object {
-        private val DATABASE_TABLES = listOf("todo", "todo_list", "job")
+        private val DATABASE_TABLES = listOf("todo", "todo_list", "job", "idempotency_key")
         private const val REDIS_PORT = 6379
         private const val MAX_JOBS_PER_RUN = 100
         private const val OPENFGA_PORT = 8080
