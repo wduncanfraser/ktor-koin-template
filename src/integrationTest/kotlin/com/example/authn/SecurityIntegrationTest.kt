@@ -1,6 +1,11 @@
 package com.example.authn
 
+import com.example.DISCORD_USER_ID
+import com.example.GOOD_AUTH_CODE
+import com.example.GOOD_REFRESH_TOKEN
+import com.example.IDENTITY_OUTAGE_CODE
 import com.example.IntegrationTestBase
+import com.example.TOKEN_OUTAGE_CODE
 import com.example.core.api.ProblemDetailsDefaults
 import com.example.generated.api.models.ProblemDetailsContract
 import io.ktor.client.call.body
@@ -18,6 +23,9 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import org.koin.ktor.ext.get
 import java.util.UUID
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
 
 class SecurityIntegrationTest : IntegrationTestBase({
     context("OAuth state") {
@@ -131,6 +139,104 @@ class SecurityIntegrationTest : IntegrationTestBase({
             cookie.extensions["SameSite"] shouldBe "Lax"
             // The test app's callback URL isn't https, so the cookie isn't Secure.
             cookie.secure shouldBe false
+        }
+    }
+
+    context("sign-in") {
+        suspend fun callback(code: String): HttpResponse =
+            createTestClient { followRedirects = false }.get("/callback") {
+                parameter("state", "s")
+                parameter("code", code)
+                header(HttpHeaders.Cookie, "oauth_state=s")
+            }
+
+        test("a good code signs the user in and clears the state") {
+            val response = callback(GOOD_AUTH_CODE)
+
+            response.status shouldBe HttpStatusCode.Found
+            response.setCookie().single { it.name == "oauth_state" }.value shouldBe ""
+            val session = response.setCookie().single { it.name == TEST_SESSION_COOKIE_NAME }.value
+            val sessions = createTestClient().get("/sessions") {
+                header(HttpHeaders.Cookie, "$TEST_SESSION_COOKIE_NAME=$session")
+            }
+            sessions.status shouldBe HttpStatusCode.OK
+            sessions.bodyAsText() shouldContain DISCORD_USER_ID
+        }
+
+        test("a code Discord refuses is a 401 Problem") {
+            val response = callback("refused-code")
+
+            response.status shouldBe HttpStatusCode.Unauthorized
+            response.shouldBeUnauthorizedProblem()
+            response.setCookie().single { it.name == "oauth_state" }.value shouldBe ""
+        }
+
+        test("Discord failing to answer is a 502 Problem") {
+            for (code in listOf(TOKEN_OUTAGE_CODE, IDENTITY_OUTAGE_CODE)) {
+                val response = callback(code)
+
+                response.status shouldBe HttpStatusCode.BadGateway
+                response.contentType()?.withoutParameters() shouldBe ContentType.Application.ProblemJson
+            }
+        }
+    }
+
+    context("session") {
+        suspend fun cookieFor(refreshToken: String?, expiresIn: kotlin.time.Duration): String =
+            writeSignedSessionCookie(
+                application.get(),
+                defaultTestSession().copy(refreshToken = refreshToken, expiration = Clock.System.now() + expiresIn),
+            )
+
+        test("a forged cookie is a 401") {
+            val response = createTestClient().get("/api/v1/todo-lists") {
+                header(HttpHeaders.Cookie, "$TEST_SESSION_COOKIE_NAME=${UUID.randomUUID()}/forged")
+            }
+
+            response.status shouldBe HttpStatusCode.Unauthorized
+        }
+
+        test("one near expiry is refreshed and its cookie re-issued") {
+            val cookie = cookieFor(GOOD_REFRESH_TOKEN, 2.hours)
+
+            val response = createTestClient().get("/api/v1/todo-lists") {
+                header(HttpHeaders.Cookie, "$TEST_SESSION_COOKIE_NAME=$cookie")
+            }
+
+            response.status shouldBe HttpStatusCode.OK
+            response.setCookie().single { it.name == TEST_SESSION_COOKIE_NAME }.value shouldBe cookie
+        }
+
+        test("one far from expiry keeps its cookie") {
+            val response = createAuthenticatedTestClient().get("/api/v1/todo-lists")
+
+            response.status shouldBe HttpStatusCode.OK
+            response.setCookie().none { it.name == TEST_SESSION_COOKIE_NAME } shouldBe true
+        }
+
+        test("a failed or impossible refresh requires signing in again") {
+            for (refreshToken in listOf("revoked", null)) {
+                val cookie = cookieFor(refreshToken, 2.hours)
+
+                val response = createTestClient().get("/api/v1/todo-lists") {
+                    header(HttpHeaders.Cookie, "$TEST_SESSION_COOKIE_NAME=$cookie")
+                }
+
+                response.status shouldBe HttpStatusCode.Unauthorized
+            }
+        }
+
+        test("/logout ends it") {
+            val cookie = cookieFor(null, 7.days)
+            val client = createTestClient { followRedirects = false }
+
+            val response = client.get("/logout") { header(HttpHeaders.Cookie, "$TEST_SESSION_COOKIE_NAME=$cookie") }
+
+            response.status shouldBe HttpStatusCode.Found
+            response.headers[HttpHeaders.Location] shouldBe "/login"
+            client.get("/api/v1/todo-lists") {
+                header(HttpHeaders.Cookie, "$TEST_SESSION_COOKIE_NAME=$cookie")
+            }.status shouldBe HttpStatusCode.Unauthorized
         }
     }
 

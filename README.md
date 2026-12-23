@@ -174,7 +174,8 @@ By default it waits for the database, runs `dbmate migrate --strict` (applies pe
 - dbmate migrations are applied inside the containers before tests run
 - Each test truncates tables in `beforeEach` for isolation
 - Tests exercise the full HTTP stack via Ktor's `testApplication`
-- Includes user-isolation tests verifying cross-user data access is denied
+- The shared `HttpClient` is replaced by a stand-in for Discord's token and identity endpoints (`DiscordStandIn.kt`), so sign-in and session refresh run without Discord
+- Includes user-isolation tests verifying cross-user data access is denied, and viewer and editor sharing
 
 Docker must be running for integration tests.
 

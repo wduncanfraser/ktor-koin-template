@@ -285,6 +285,22 @@ class TodoListControllerIntegrationTest : IntegrationTestBase({
             }
         }
 
+        test("accepts a hyphenated id in any case, and 404s any other form") {
+            val client = createAuthenticatedTestClient()
+            val id = client.post(todoListsUrl()) {
+                contentType(ContentType.Application.Json)
+                setBody(CreateTodoListRequestContract(name = "Ids"))
+            }.body<TodoListResponseContract>().id
+
+            client.get(todoListUrl(id.uppercase())).status shouldBe HttpStatusCode.OK
+            listOf("not-a-uuid", id.replace("-", ""), "{$id}", "urn:uuid:$id").forEach { other ->
+                val listResponse = client.get(todoListUrl(other))
+                listResponse.status shouldBe HttpStatusCode.NotFound
+                listResponse.body<ProblemDetailsContract>().type shouldBe ProblemDetailsDefaults.NotFound.TYPE
+                client.get(todoItemUrl(id, other)).status shouldBe HttpStatusCode.NotFound
+            }
+        }
+
         test("returns 404 for another user's todo list") {
             val clientA = createAuthenticatedTestClient()
             val clientB = createAuthenticatedTestClient(secondTestSession())
@@ -877,6 +893,44 @@ class TodoListControllerIntegrationTest : IntegrationTestBase({
                 setBody(UpdateTodoListRequestContract(name = "Renamed by B"))
             }.status shouldBe HttpStatusCode.Forbidden
             clientB.delete(todoListUrl(list.id)).status shouldBe HttpStatusCode.Forbidden
+        }
+
+        test("an editor can change a shared list and its todos, but cannot delete them") {
+            val clientA = createAuthenticatedTestClient()
+            val clientB = createAuthenticatedTestClient(secondTestSession())
+
+            val list = clientA.post(todoListsUrl()) {
+                contentType(ContentType.Application.Json)
+                setBody(CreateTodoListRequestContract(name = "User A list"))
+            }.body<TodoListResponseContract>()
+            val todo = clientA.post(todoUrl(list.id)) {
+                contentType(ContentType.Application.Json)
+                setBody(CreateTodoRequestContract(name = "User A todo"))
+            }.body<TodoResponseContract>()
+            application.get<AuthorizationService>().writeTuples(listOf(
+                AuthorizationTuple.UserRelation(
+                    "test-user-id-2", "editor", AuthorizationResource.TodoList(UUID.fromString(list.id)),
+                )
+            ))
+
+            clientB.put(todoListUrl(list.id)) {
+                contentType(ContentType.Application.Json)
+                setBody(UpdateTodoListRequestContract(name = "Renamed by B"))
+            }.body<TodoListResponseContract>().name shouldBe "Renamed by B"
+            clientB.post(todoUrl(list.id)) {
+                contentType(ContentType.Application.Json)
+                setBody(CreateTodoRequestContract(name = "User B todo"))
+            }.status shouldBe HttpStatusCode.Created
+            clientB.put(todoItemUrl(list.id, todo.id)) {
+                contentType(ContentType.Application.Json)
+                setBody(UpdateTodoRequestContract(name = "Done by B", completed = true))
+            }.status shouldBe HttpStatusCode.OK
+
+            val deleteListResponse = clientB.delete(todoListUrl(list.id))
+            deleteListResponse.status shouldBe HttpStatusCode.Forbidden
+            deleteListResponse.body<ProblemDetailsContract>().detail shouldBe
+                "Forbidden: missing 'can_delete' on listId=${list.id}"
+            clientB.delete(todoItemUrl(list.id, todo.id)).status shouldBe HttpStatusCode.Forbidden
         }
 
         test("deleting a list removes every tuple involving it — shares and child todo links included") {
