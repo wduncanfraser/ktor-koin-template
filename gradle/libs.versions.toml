@@ -35,7 +35,6 @@ scram = "3.4"
 
 [libraries]
 cohort-ktor = { module = "com.sksamuel.cohort:cohort-ktor", version.ref = "cohort" }
-cohort-lettuce = { module = "com.sksamuel.cohort:cohort-lettuce", version.ref = "cohort" }
 cohort-logback = { module = "com.sksamuel.cohort:cohort-logback", version.ref = "cohort" }
 cohort-micrometer = { module = "com.sksamuel.cohort:cohort-micrometer", version.ref = "cohort" }
 fabrikt = { module = "io.fabrikt:fabrikt", version.ref = "fabrikt" }
@@ -107,7 +106,6 @@ scram-common = { module = "com.ongres.scram:scram-common", version.ref = "scram"
 [bundles]
 cohort = [
     "cohort-ktor",
-    "cohort-lettuce",
     "cohort-logback",
     "cohort-micrometer",
 ]
