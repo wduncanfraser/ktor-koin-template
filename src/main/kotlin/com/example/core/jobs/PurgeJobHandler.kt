@@ -21,7 +21,7 @@ private val logger = KotlinLogging.logger {}
  */
 class PurgeJobHandler(
     private val dsl: DSLContext,
-    private val queue: JobQueue,
+    private val repository: JobRepository,
     private val retention: Duration,
     private val registeredKinds: () -> Set<String>,
 ) : JobHandler {
@@ -29,7 +29,7 @@ class PurgeJobHandler(
     override val interval: Duration = 1.hours
 
     override suspend fun handle(payload: JsonObject): Result<Unit, JobError> =
-        queue.purge(dsl, registeredKinds(), retention)
+        repository.purge(dsl, registeredKinds(), retention)
             .onOk { if (it > 0) logger.info { "Purged $it dead or orphaned jobs" } }
             .toUnit()
             .mapError { JobError("purge failed", it.cause) }
