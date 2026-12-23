@@ -119,7 +119,7 @@ Work that must happen after a commit, or on a schedule, runs as a job: a row in 
 - **Workers.** `JOBS_WORKERS` (default 2) jobs run at once per replica. `0` runs none, so some replicas can serve only requests; enqueueing still works. An idle worker looks for due jobs every `JOBS_POLL_INTERVAL` (default `1s`). On shutdown, workers finish their current jobs within the shutdown grace period.
 - **Observability.** Each run is a `job <kind>` span (a new trace, since a job runs outside any request), counted by `jobs_runs_total{kind, outcome}` (`success`, `retry`, `dead`). Failures are logged with `job_id` and `job_kind`. Replicas running workers sample the queue every 15 seconds into gauges per kind: `jobs_due` (due and waiting for a worker), `jobs_dead`, and `jobs_lag_seconds` (how long the oldest due job has waited past its `run_at`). Every such replica reports the same values, so aggregate them with `max`, not `sum`. Alert on a growing lag (workers can't keep up, or none are running) and on `increase(jobs_runs_total{outcome="dead"}[5m]) > 0`.
 
-Times come from the database (`now()`), so replicas with skewed clocks agree on what's due. Jobs today: `authorization.delete_tuples` (see [Authorization](#authorization)) and `jobs.purge_dead`.
+Times come from the database (`now()`), so replicas with skewed clocks agree on what's due. Jobs today: `authorization.delete_tuples` (see [Authorization](#authorization)), `jobs.purge_dead` and `idempotency.purge_expired` (see [Idempotency keys](#idempotency-keys)).
 
 ### Operating jobs
 
@@ -142,6 +142,19 @@ DELETE FROM job WHERE id = '<id>';
 ```
 
 **This queue is intentionally minimal.** It covers what a template needs: work that must follow a commit, and a few schedules. A service whose jobs carry real business work will likely outgrow it, and should extend or replace it to suit its use cases. Typical additions are an explicit `state` column (with `cancelled`), an error history instead of only `last_error`, keeping completed jobs for audit, pausing a kind, versioned payloads (a job retried days later may carry an old shape), and an admin API or UI for inspecting, retrying and discarding jobs, behind operator authorization and with an audit trail, never under `/api/v1`. Throughput has limits too: each worker loop claims and polls on its own, so an idle replica runs a claim query per loop each poll interval, and slow jobs can fill every slot and starve other kinds. At scale, use one poller per replica that claims up to its free slots in one query, per-kind concurrency limits or separate queues, and `LISTEN`/`NOTIFY` to wake idle workers on enqueue. A dedicated queue library or a message broker may serve better than growing this one.
+
+## Idempotency keys
+
+The creates (`POST /api/v1/todo-lists` and `POST /api/v1/todo-lists/{list-id}/todos`) take an optional `Idempotency-Key` header, so a client that times out can retry without creating twice. A client sends a new unique value, such as a UUID, for each create and the same value on each retry of it.
+
+- **Replay.** The first request with a key creates the resource. A retry with the same key and the same request gets the first response back, the same status and the same bytes, and creates nothing. A request without the header behaves as before.
+- **Same request.** A request is identified by a fingerprint: the SHA-256 of its method, path and body bytes. Reusing a key with another body, or on another endpoint, is a 422 (`idempotency-key-reused`) whose error item names the header. The body is compared byte for byte, so a retry must resend the body it sent, not re-encode it: other whitespace or member order is a different request.
+- **Scope.** Keys belong to the signed-in user: two users' identical keys don't collide.
+- **Same transaction.** The key is stored in the create's own transaction (`core/idempotency/`), so the key and the resource commit together or not at all. A request that fails (a 404, a 500, a validation error) stores nothing, and its key can be retried. A retry that arrives while the first request is still running waits for it to commit, then gets its response; the wait holds a pooled database connection.
+- **Expiry.** A key is remembered for `IDEMPOTENCY_TTL` (default `24h`); after that it's new again. The hourly `idempotency.purge_expired` job deletes expired keys.
+- **Order.** Validation and the authorization check run before the key is looked at, as for any create, so a retry after the user lost access to the list is a 404, not a replay.
+
+A service makes a create idempotent by running it through `Idempotency.run` inside its transaction, with the `IdempotentRequest` its controller built from the header (`idempotentCreate`); the controller answers with `respondCreated`.
 
 ## Observability
 
@@ -260,6 +273,7 @@ Settings come from environment variables (read by `src/main/resources/applicatio
 | `JOBS_WORKERS` | `2` | [Background jobs](#background-jobs) this replica runs at once; `0` runs none |
 | `JOBS_RETENTION` | `336h` | How long a dead or orphaned job is kept before it's purged (14 days) |
 | `JOBS_POLL_INTERVAL` | `1s` | How long an idle job worker waits before looking for due jobs again |
+| `IDEMPOTENCY_TTL` | `24h` | How long an `Idempotency-Key` is remembered; a retry after this creates again |
 | `CORS_ALLOWEDHOSTS` | unset | Comma-separated hosts whose `http` and `https` origins may call the API, with credentials (the session cookie). A wildcard is refused at startup. |
 | `AUTHENTICATION_SESSIONCOOKIENAME` | `example-cookie-id` | The session cookie's name |
 | `AUTHENTICATION_SESSIONSIGNINGKEY` | a development key | Hex key that signs session cookies; set your own anywhere shared |
@@ -318,13 +332,14 @@ Every error is RFC 9457 Problem Details (`application/problem+json`): `type`, `t
 
 | Status | `type` (under `https://example.com/errors/`) | When |
 |---|---|---|
-| 400 | `bad-request` | The request doesn't match the contract: malformed JSON, a missing field, a wrong type, an unparsable parameter, a name that's empty or over 255 characters (code points, so an emoji counts once), an empty description, a `pageSize` outside 1–100 or a `page` below 1 |
+| 400 | `bad-request` | The request doesn't match the contract: malformed JSON, a missing field, a wrong type, an unparsable parameter, a name that's empty or over 255 characters (code points, so an emoji counts once), an empty description, a `pageSize` outside 1–100, a `page` below 1, or an `Idempotency-Key` that's empty or over 255 characters |
 | 401 | `unauthorized` | No valid session (`Authentication required`), or sign-in failed (`/callback`: a mismatched `state`, denied consent, a code Discord rejects) |
 | 403 | `forbidden` | The user can read the resource but lacks the permission |
 | 404 | `not-found` | The resource doesn't exist, the user can't read it, or the id isn't a hyphenated UUID (any case) |
 | 405 | `bad-request` | The path doesn't define the method; the `Allow` header lists the ones it does |
 | 413 | `bad-request` | The body is over `SERVER_MAX_BODY_BYTES`, whether or not it declares its length |
 | 415 | `bad-request` | The body isn't `application/json` |
+| 422 | `idempotency-key-reused` | The `Idempotency-Key` was already used for a different request (see [Idempotency keys](#idempotency-keys)) |
 | 422 | `unprocessable-entity` | A rule the contract can't express, such as uniqueness or a date relative to now. The template has none yet: its field rules are in the contract, and the services check them again for callers that bypass HTTP |
 | 500 | `server-error` | Anything unexpected. The cause is logged, never returned. |
 | 502 | `bad-gateway` | Discord couldn't be reached or failed during sign-in (`/callback`) |

@@ -5,12 +5,19 @@
 package com.example.generated.db.tables.references
 
 
+import com.example.generated.db.tables.IdempotencyKey
 import com.example.generated.db.tables.Job
 import com.example.generated.db.tables.SchemaMigrations
 import com.example.generated.db.tables.Todo
 import com.example.generated.db.tables.TodoList
 
 
+
+/**
+ * Idempotency-Key values of creates that succeeded, with the response a retry
+ * replays.
+ */
+val IDEMPOTENCY_KEY: IdempotencyKey = IdempotencyKey.IDEMPOTENCY_KEY
 
 /**
  * Background jobs: enqueued in the caller's transaction, run by workers after

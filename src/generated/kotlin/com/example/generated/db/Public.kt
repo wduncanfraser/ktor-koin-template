@@ -4,6 +4,7 @@
 package com.example.generated.db
 
 
+import com.example.generated.db.tables.IdempotencyKey
 import com.example.generated.db.tables.Job
 import com.example.generated.db.tables.SchemaMigrations
 import com.example.generated.db.tables.Todo
@@ -31,6 +32,12 @@ open class Public : SchemaImpl(DSL.name("public"), DefaultCatalog.DEFAULT_CATALO
     }
 
     /**
+     * Idempotency-Key values of creates that succeeded, with the response a
+     * retry replays.
+     */
+    val IDEMPOTENCY_KEY: IdempotencyKey get() = IdempotencyKey.IDEMPOTENCY_KEY
+
+    /**
      * Background jobs: enqueued in the caller's transaction, run by workers
      * after commit.
      */
@@ -55,6 +62,7 @@ open class Public : SchemaImpl(DSL.name("public"), DefaultCatalog.DEFAULT_CATALO
     override fun getCatalog(): Catalog = DefaultCatalog.DEFAULT_CATALOG
 
     override fun getTables(): List<Table<*>> = listOf(
+        IdempotencyKey.IDEMPOTENCY_KEY,
         Job.JOB,
         SchemaMigrations.SCHEMA_MIGRATIONS,
         Todo.TODO,

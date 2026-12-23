@@ -4,7 +4,10 @@ import com.example.core.api.PageParameters
 import com.example.core.api.ProblemDetailsDefaults
 import com.example.core.api.toErrorItems
 import com.example.core.api.exceptions.ProblemDetailsException
+import com.example.core.api.extensions.idempotencyKeyReused
+import com.example.core.api.extensions.idempotentCreate
 import com.example.core.api.extensions.requirePrincipal
+import com.example.core.api.extensions.respondCreated
 import com.example.core.api.extensions.toForbiddenMessage
 import com.example.core.api.extensions.todoListNotFoundMessage
 import com.example.generated.api.controllers.TodoListsController
@@ -56,14 +59,16 @@ class TodoListController(
     }
 
     override suspend fun createTodoList(
+        idempotencyKey: String?,
         createTodoListRequest: CreateTodoListRequestContract,
         call: TypedApplicationCall<TodoListResponseContract>,
     ) {
         val userId = call.requirePrincipal().userId
-        val result = todoListService.createTodoList(userId, TodoListContractMapper.toDomain(createTodoListRequest))
-            .map(TodoListContractMapper::toContract)
+        val idempotent = idempotencyKey?.let { call.idempotentCreate(userId, it, TodoListContractMapper::toContract) }
+        val outcome = todoListService
+            .createTodoList(userId, TodoListContractMapper.toDomain(createTodoListRequest), idempotent)
             .getOrThrow(::mapListErrorToException)
-        call.respond(HttpStatusCode.Created, result)
+        call.respondCreated(outcome, TodoListContractMapper::toContract)
     }
 
     override suspend fun getTodoList(
@@ -116,16 +121,18 @@ class TodoListController(
     }
 
     override suspend fun createTodoInList(
+        idempotencyKey: String?,
         listId: String,
         createTodoRequest: CreateTodoRequestContract,
         call: TypedApplicationCall<TodoResponseContract>,
     ) {
         val userId = call.requirePrincipal().userId
         val listUuid = TodoListIdMapper.toDomain(listId)
-        val result = todoService.createTodo(userId, listUuid, TodoContractMapper.toDomain(createTodoRequest))
-            .map(TodoContractMapper::toContract)
+        val idempotent = idempotencyKey?.let { call.idempotentCreate(userId, it, TodoContractMapper::toContract) }
+        val outcome = todoService
+            .createTodo(userId, listUuid, TodoContractMapper.toDomain(createTodoRequest), idempotent)
             .getOrThrow(TodoController::mapErrorToException)
-        call.respond(HttpStatusCode.Created, result)
+        call.respondCreated(outcome, TodoContractMapper::toContract)
     }
 
     override suspend fun getTodoInList(
@@ -183,6 +190,8 @@ class TodoListController(
                 cause = null,
                 errors = error.errors.toErrorItems(),
             )
+
+            TodoListServiceError.IdempotencyKeyReused -> idempotencyKeyReused()
 
             is TodoListServiceError.Forbidden -> ProblemDetailsException(
                 type = ProblemDetailsDefaults.Forbidden.TYPE,

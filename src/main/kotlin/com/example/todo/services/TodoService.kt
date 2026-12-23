@@ -9,6 +9,10 @@ import com.example.core.jobs.JobQueue
 import com.example.core.authorization.AuthorizationTuple
 import com.example.core.authorization.Permission
 import com.example.core.domain.Page
+import com.example.core.idempotency.Idempotency
+import com.example.core.idempotency.IdempotencyError
+import com.example.core.idempotency.Idempotent
+import com.example.core.idempotency.IdempotentRequest
 import com.example.core.repository.RepositoryError
 import com.example.core.validation.ValidationErrors
 import com.example.resultReadSnapshotCoroutine
@@ -41,6 +45,7 @@ class TodoService(
     private val todoRepository: TodoRepository,
     private val authorizationService: AuthorizationService,
     private val jobQueue: JobQueue,
+    private val idempotency: Idempotency,
 ) {
     /**
      * Resolves the caller's authorized lists via [AuthorizationService] before opening the DB
@@ -105,12 +110,16 @@ class TodoService(
     /**
      * Writes the `parent_list` tuple in the same transaction as the row insert — if the tuple write
      * fails, the whole creation rolls back rather than leaving a committed todo nobody can reach.
+     *
+     * With an [idempotent] request, a retry with its key replays the first response instead of creating again
+     * ([Idempotency.run]); the key is stored in the same transaction.
      */
     suspend fun createTodo(
         userId: String,
         todoListId: UUID,
         todoForCreate: TodoForCreate,
-    ): TodoServiceResult<Todo> = coroutineBinding {
+        idempotent: IdempotentRequest<Todo>? = null,
+    ): TodoServiceResult<Idempotent<Todo>> = coroutineBinding {
         val _ = todoForCreate.validate()
             .mapError { TodoServiceError.ValidationFailed(it) }
             .bind()
@@ -120,17 +129,19 @@ class TodoService(
             .mapError { it.toServiceError(TodoServiceError.TodoListNotFound(todoListId)) }
             .bind()
         ctx.resultTransactionCoroutine { c ->
-            coroutineBinding {
-                val todo = todoForCreate.toPersistenceModel(todoListId, userId)
-                val savedTodo = todoRepository.upsert(c, todo).mapError { it.toServiceError() }.bind()
-                authorizationService.writeTuples(listOf(
-                    AuthorizationTuple.ResourceRelation(
-                        child = AuthorizationResource.Todo(savedTodo.id, todoListId),
-                        relation = "parent_list",
-                        parent = AuthorizationResource.TodoList(todoListId),
-                    )
-                )).mapError { it.toServiceError() }.bind()
-                savedTodo
+            idempotency.run(c.dsl(), idempotent, { it.toServiceError() }) {
+                coroutineBinding {
+                    val todo = todoForCreate.toPersistenceModel(todoListId, userId)
+                    val savedTodo = todoRepository.upsert(c, todo).mapError { it.toServiceError() }.bind()
+                    authorizationService.writeTuples(listOf(
+                        AuthorizationTuple.ResourceRelation(
+                            child = AuthorizationResource.Todo(savedTodo.id, todoListId),
+                            relation = "parent_list",
+                            parent = AuthorizationResource.TodoList(todoListId),
+                        )
+                    )).mapError { it.toServiceError() }.bind()
+                    savedTodo
+                }
             }
         }.bind()
     }
@@ -215,6 +226,11 @@ class TodoService(
             }
         }
 
+        private fun IdempotencyError.toServiceError(): TodoServiceError = when (this) {
+            IdempotencyError.KeyReused -> TodoServiceError.IdempotencyKeyReused
+            is IdempotencyError.Repository -> error.toServiceError()
+        }
+
         /**
          * Converts an [AuthorizationError] to a [TodoServiceError]. Takes an optional parameter for explicitly
          * setting the error if the underlying Authorization Error is [AuthorizationError.NotFound].
@@ -237,6 +253,9 @@ sealed interface TodoServiceError {
     data class TodoNotFound(val id: UUID) : TodoServiceError
     data class TodoListNotFound(val id: UUID) : TodoServiceError
     data class ValidationFailed(val errors: ValidationErrors) : TodoServiceError
+
+    /** The request's idempotency key was used before with a different request. */
+    data object IdempotencyKeyReused : TodoServiceError
     data class Forbidden(val resource: AuthorizationResource, val permission: Permission) : TodoServiceError
     data class UnhandledServiceError(val t: Throwable?) : TodoServiceError
 }

@@ -9,6 +9,10 @@ import com.example.core.jobs.JobQueue
 import com.example.core.authorization.AuthorizationTuple
 import com.example.core.authorization.Permission
 import com.example.core.domain.Page
+import com.example.core.idempotency.Idempotency
+import com.example.core.idempotency.IdempotencyError
+import com.example.core.idempotency.Idempotent
+import com.example.core.idempotency.IdempotentRequest
 import com.example.core.repository.RepositoryError
 import com.example.core.validation.ValidationErrors
 import com.example.resultReadSnapshotCoroutine
@@ -39,6 +43,7 @@ class TodoListService(
     private val todoListRepository: TodoListRepository,
     private val authorizationService: AuthorizationService,
     private val jobQueue: JobQueue,
+    private val idempotency: Idempotency,
 ) {
     /**
      * Resolves the caller's authorized lists via [AuthorizationService] before opening the DB
@@ -82,22 +87,28 @@ class TodoListService(
     /**
      * Writes the `owner` tuple in the same transaction as the row insert — if the tuple write
      * fails, the whole creation rolls back rather than leaving a committed list nobody can reach.
+     *
+     * With an [idempotent] request, a retry with its key replays the first response instead of creating again
+     * ([Idempotency.run]); the key is stored in the same transaction.
      */
     suspend fun createTodoList(
         userId: String,
         todoListForCreate: TodoListForCreate,
-    ): TodoListServiceResult<TodoList> = coroutineBinding {
+        idempotent: IdempotentRequest<TodoList>? = null,
+    ): TodoListServiceResult<Idempotent<TodoList>> = coroutineBinding {
         val _ = todoListForCreate.validate()
             .mapError { TodoListServiceError.ValidationFailed(it) }
             .bind()
         ctx.resultTransactionCoroutine { c ->
-            coroutineBinding {
-                val todoList = todoListForCreate.toPersistenceModel(userId)
-                val savedList = todoListRepository.upsert(c, todoList).mapError { it.toServiceError() }.bind()
-                authorizationService.writeTuples(listOf(
-                    AuthorizationTuple.UserRelation(userId, "owner", AuthorizationResource.TodoList(savedList.id))
-                )).mapError { it.toServiceError() }.bind()
-                savedList
+            idempotency.run(c.dsl(), idempotent, { it.toServiceError() }) {
+                coroutineBinding {
+                    val todoList = todoListForCreate.toPersistenceModel(userId)
+                    val savedList = todoListRepository.upsert(c, todoList).mapError { it.toServiceError() }.bind()
+                    authorizationService.writeTuples(listOf(
+                        AuthorizationTuple.UserRelation(userId, "owner", AuthorizationResource.TodoList(savedList.id))
+                    )).mapError { it.toServiceError() }.bind()
+                    savedList
+                }
             }
         }.bind()
     }
@@ -180,6 +191,11 @@ class TodoListService(
             -> TodoListServiceError.UnhandledServiceError(cause)
         }
 
+        private fun IdempotencyError.toServiceError(): TodoListServiceError = when (this) {
+            IdempotencyError.KeyReused -> TodoListServiceError.IdempotencyKeyReused
+            is IdempotencyError.Repository -> error.toServiceError()
+        }
+
         /**
          * Converts an [AuthorizationError] to a [TodoListServiceError]. Takes an optional parameter for explicitly
          * setting the error if the underlying Authorization Error is [AuthorizationError.NotFound].
@@ -201,6 +217,9 @@ class TodoListService(
 sealed interface TodoListServiceError {
     data class TodoListNotFound(val id: UUID) : TodoListServiceError
     data class ValidationFailed(val errors: ValidationErrors) : TodoListServiceError
+
+    /** The request's idempotency key was used before with a different request. */
+    data object IdempotencyKeyReused : TodoListServiceError
     data class Forbidden(val resource: AuthorizationResource, val permission: Permission) : TodoListServiceError
     data class UnhandledServiceError(val t: Throwable?) : TodoListServiceError
 }

@@ -55,9 +55,11 @@ public interface TodoListsTodosController {
    *
    * @param createTodoRequest The request body for creating a Todo.
    * @param listId The unique identifier of the Todo list.
+   * @param idempotencyKey Makes the create safe to retry. The first request with a key creates the resource; a retry with the same key and the same body (byte for byte) gets the first response again and creates nothing. Reusing a key with a different body, or on another endpoint, is a 422 with the `IDEMPOTENCY_KEY_REUSED` code. Keys are scoped to the user and remembered for 24 hours by default. A request that fails isn't remembered, so it can be retried with the same key.
    * @param call Decorated ApplicationCall with additional typed respond methods
    */
   public suspend fun createTodoInList(
+    idempotencyKey: String?,
     listId: String,
     createTodoRequest: CreateTodoRequestContract,
     call: TypedApplicationCall<TodoResponseContract>,
@@ -133,8 +135,9 @@ public interface TodoListsTodosController {
       }
       post("/todo-lists/{list-id}/todos") {
         val listId = call.parameters.getTypedOrFail<kotlin.String>("list-id")
+        val idempotencyKey = call.request.headers["Idempotency-Key"]
         val createTodoRequest = call.receive<CreateTodoRequestContract>()
-        controller.createTodoInList(listId, createTodoRequest, TypedApplicationCall(call))
+        controller.createTodoInList(idempotencyKey, listId, createTodoRequest, TypedApplicationCall(call))
       }
       `get`("/todo-lists/{list-id}/todos/{todo-id}") {
         val listId = call.parameters.getTypedOrFail<kotlin.String>("list-id")
