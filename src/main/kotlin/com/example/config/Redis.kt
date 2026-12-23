@@ -2,7 +2,13 @@ package com.example.config
 
 import io.ktor.server.application.*
 import io.ktor.server.config.*
+import com.example.authn.connectedTo
+import com.sksamuel.cohort.HealthCheck
+import com.sksamuel.cohort.HealthCheckResult
 import io.lettuce.core.ClientOptions
+import io.lettuce.core.ExperimentalLettuceCoroutinesApi
+import io.lettuce.core.SocketOptions
+import io.lettuce.core.api.coroutines
 import io.lettuce.core.RedisClient
 import io.lettuce.core.RedisURI
 import io.lettuce.core.api.StatefulRedisConnection
@@ -12,10 +18,14 @@ import io.lettuce.core.resource.ClientResources
 import io.micrometer.prometheusmetrics.PrometheusMeterRegistry
 import io.opentelemetry.api.OpenTelemetry
 import io.opentelemetry.instrumentation.lettuce.v5_1.LettuceTelemetry
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.Serializable
 import org.koin.core.module.Module
 import org.koin.dsl.module
 import org.koin.ktor.ext.inject
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.toJavaDuration
 
 fun Application.redisModule(): Module {
     val redisConfig: RedisConfig = property("redis")
@@ -25,6 +35,26 @@ fun Application.redisModule(): Module {
 fun Application.redisModule(redisConfig: RedisConfig) = module {
     single<RedisClient> { buildRedisClient(redisConfig) }
     single<StatefulRedisConnection<String, String>> { get<RedisClient>().connect() }
+}
+
+private val CONNECT_TIMEOUT = 2.seconds
+
+/**
+ * Ready when Redis answers a PING within [timeout]. Opens the connection if it isn't yet, so it also tells whether
+ * Redis has been reachable since startup.
+ */
+@OptIn(ExperimentalLettuceCoroutinesApi::class)
+class RedisHealthCheck(
+    private val connection: Lazy<StatefulRedisConnection<String, String>>,
+    private val timeout: Duration = 2.seconds,
+    override val name: String = "redis",
+) : HealthCheck {
+    override suspend fun check(): HealthCheckResult = runCatching {
+        withTimeout(timeout) { connectedTo(connection).coroutines().ping() }
+    }.fold(
+        onSuccess = { HealthCheckResult.healthy("Redis answered") },
+        onFailure = { HealthCheckResult.unhealthy("Redis didn't answer", it) },
+    )
 }
 
 @Serializable
@@ -61,6 +91,8 @@ fun Application.buildRedisClient(redisConfig: RedisConfig): RedisClient {
         options = ClientOptions.builder()
             .autoReconnect(true)
             .pingBeforeActivateConnection(true)
+            // Bounds how long a request waits for the first connection while Redis is down.
+            .socketOptions(SocketOptions.builder().connectTimeout(CONNECT_TIMEOUT.toJavaDuration()).build())
             .build()
     }
 }

@@ -6,9 +6,12 @@ import io.lettuce.core.Range
 import io.lettuce.core.SetArgs
 import io.lettuce.core.api.StatefulRedisConnection
 import io.lettuce.core.api.coroutines
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlin.time.toJavaInstant
 
@@ -16,16 +19,19 @@ import kotlin.time.toJavaInstant
  * [SessionStorage] leveraging redis.
  * Sessions are stored with a key of "session:<session-id>". Additionally, all sessions for a given user are stored
  * under the sorted set with a key of `user:<user-id>:sessions
+ *
+ * [redisConnection] is opened on first use, not at startup, so the service starts while Redis is down; a failed
+ * attempt is retried by the next use (see [connectedTo]).
  */
 @OptIn(ExperimentalLettuceCoroutinesApi::class)
 class RedisSessionStorage(
-    private val redisConnection: StatefulRedisConnection<String, String>,
+    private val redisConnection: Lazy<StatefulRedisConnection<String, String>>,
 ) : SessionStorage {
     override suspend fun write(id: String, value: String) {
         val session = Json.decodeFromString<UserSession>(value)
         val expiration = session.expiration.toJavaInstant()
         val expirationMillis = expiration.toEpochMilli()
-        val api = redisConnection.coroutines()
+        val api = connectedTo(redisConnection).coroutines()
         // Set session with the expiration aligning with token expiration
         api.set(buildSessionKey(id), value, SetArgs.Builder.exAt(expiration))
         // Index the session ID against the user
@@ -33,7 +39,7 @@ class RedisSessionStorage(
     }
 
     override suspend fun invalidate(id: String) {
-        val api = redisConnection.coroutines()
+        val api = connectedTo(redisConnection).coroutines()
         // If the session exists, remove the user index value
         api.get(buildSessionKey(id))?.let {
             val session = Json.decodeFromString<UserSession>(it)
@@ -43,13 +49,13 @@ class RedisSessionStorage(
     }
 
     override suspend fun read(id: String): String {
-        val api = redisConnection.coroutines()
+        val api = connectedTo(redisConnection).coroutines()
         return api.get(buildSessionKey(id))
             ?: throw NoSuchElementException("Session $id not found")
     }
 
     suspend fun listSessionsByUser(userId: String): List<UserSession> {
-        val api = redisConnection.coroutines()
+        val api = connectedTo(redisConnection).coroutines()
         val now = System.currentTimeMillis().toDouble()
         api.zremrangebyscore(buildUserSessionsKey(userId), Range.create(Double.NEGATIVE_INFINITY, now))
         val sessionKeys = api.zrange(buildUserSessionsKey(userId), 0, -1).map {
@@ -74,3 +80,10 @@ class RedisSessionStorage(
         fun buildUserSessionsKey(userId: String): String = "$USER_KEY:$userId:$SESSIONS_KEY"
     }
 }
+
+/**
+ * The connection, opened first if it isn't yet. Opening blocks until Redis answers or the connect timeout passes, so
+ * it runs on the IO dispatcher. A [Lazy] whose initializer throws is retried by its next access.
+ */
+suspend fun <T> connectedTo(connection: Lazy<T>, dispatcher: CoroutineDispatcher = Dispatchers.IO): T =
+    if (connection.isInitialized()) connection.value else withContext(dispatcher) { connection.value }

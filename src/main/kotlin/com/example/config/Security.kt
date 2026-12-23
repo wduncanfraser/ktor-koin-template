@@ -36,7 +36,7 @@ fun Application.configureSecurity() {
 
 fun Application.configureSecurity(authConfig: AuthenticationConfig) {
     val httpClient by inject<HttpClient>()
-    val redisConnection by inject<StatefulRedisConnection<String, String>>()
+    val redisConnection = inject<StatefulRedisConnection<String, String>>()
     val discordOAuthProvider by inject<DiscordOAuthProvider>()
     val sessionStorage = RedisSessionStorage(redisConnection)
     // Cookies are marked Secure whenever the app is reached over https (inferred from the callback URL).
