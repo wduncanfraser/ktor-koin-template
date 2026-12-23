@@ -83,6 +83,11 @@ dependencies {
     implementation(libs.bundles.kotlin.result)
     // Validation
     implementation(libs.konform)
+    // Validates API requests against the bundled OpenAPI spec (see config/ContractValidation.kt)
+    implementation(libs.openapi.request.validator) {
+        // The spec is OpenAPI 3; the Swagger 2 converter would bring Swagger 1.x parsers, Guava and Rhino.
+        exclude(group = "io.swagger.parser.v3", module = "swagger-parser-v2-converter")
+    }
     // Monitoring
     implementation(libs.bundles.cohort)
     implementation(libs.micrometer.registry.prometheus)

@@ -11,9 +11,10 @@ data class PageParameters(val pageSize: Int, val page: Int) {
         const val MAX_PAGE_SIZE = 100
 
         /**
-         * Applies defaults to the optional `pageSize`/`page` query parameters and enforces the
-         * bounds the OpenAPI spec declares (`pageSize` 1..100, `page` >= 1). Fabrikt generates no
-         * validation, so without this a `pageSize=0` would reach the repository and divide by zero.
+         * Applies defaults to the optional `pageSize`/`page` query parameters and checks the bounds
+         * the OpenAPI spec declares (`pageSize` 1..100, `page` >= 1). `ContractValidation` rejects
+         * out-of-range values first; this keeps a `pageSize=0` from reaching the repository (and
+         * dividing by zero) on any path that bypasses it.
          *
          * Throws a contract-violation 400 naming each parameter that is out of range.
          */
