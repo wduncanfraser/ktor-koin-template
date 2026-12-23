@@ -9,6 +9,7 @@ import com.example.generated.api.models.ErrorItemContract
 import com.example.core.api.ProblemDetailsDefaults
 import com.example.core.authorization.AuthorizationResource
 import com.example.core.authorization.AuthorizationService
+import com.example.core.authorization.DeleteTuplesJobHandler
 import com.example.core.authorization.AuthorizationTuple
 import com.example.core.validation.ITEM_NAME_MAX_LENGTH
 import com.example.generated.api.models.CreateTodoListRequestContract
@@ -422,6 +423,7 @@ class TodoListControllerIntegrationTest : IntegrationTestBase({
             val response = client.delete(todoListUrl(UUID.randomUUID()))
 
             response.status shouldBe HttpStatusCode.NotFound
+            jobCount(DeleteTuplesJobHandler.KIND) shouldBe 0
         }
     }
 
@@ -736,9 +738,12 @@ class TodoListControllerIntegrationTest : IntegrationTestBase({
 
             client.delete(todoItemUrl(list.id, created.id)).status shouldBe HttpStatusCode.NoContent
 
-            // TodoService.deleteTodo cleans up its single parent_list tuple explicitly; guard that it
-            // stays in sync (the DB row is already gone via the delete above).
+            // The delete committed a job to remove the tuple; it's still there until the job runs.
+            fgaTuplesWithUser("todo", "todo_list:${list.id}", "parent_list") shouldHaveSize 1
+            jobCount(DeleteTuplesJobHandler.KIND) shouldBe 1
+            runDueJobs()
             fgaTuplesWithUser("todo", "todo_list:${list.id}", "parent_list").shouldBeEmpty()
+            jobCount(DeleteTuplesJobHandler.KIND) shouldBe 0
         }
 
         test("returns 404 when todo does not exist") {
@@ -752,6 +757,7 @@ class TodoListControllerIntegrationTest : IntegrationTestBase({
             val response = client.delete(todoItemUrl(list.id, UUID.randomUUID().toString()))
 
             response.status shouldBe HttpStatusCode.NotFound
+            jobCount(DeleteTuplesJobHandler.KIND) shouldBe 0
         }
     }
 
@@ -949,6 +955,14 @@ class TodoListControllerIntegrationTest : IntegrationTestBase({
             fgaTuplesWithUser("todo", "todo_list:${list.id}", "parent_list") shouldHaveSize 1 // the todo link
 
             clientA.delete(todoListUrl(list.id)).status shouldBe HttpStatusCode.NoContent
+            // B stops seeing the list at once: listings only return lists whose rows exist.
+            clientB.get(todoListsUrl()).body<ListTodoListsResponseContract>()
+                .data.map { it.id } shouldNotContain list.id
+            // The tuples go when the job committed with the delete runs.
+            fgaTuplesWithObject("todo_list:${list.id}") shouldHaveSize 2
+            jobCount(DeleteTuplesJobHandler.KIND) shouldBe 1
+            runDueJobs()
+            jobCount(DeleteTuplesJobHandler.KIND) shouldBe 0
 
             // Nothing should reference the deleted list (owner + viewer gone) and no orphaned
             // parent_list link should remain for its cascade-deleted todos.

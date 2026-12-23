@@ -34,9 +34,18 @@ sealed interface AuthorizationResource {
  * [Permission] on", where a full [AuthorizationResource] would require an id that's the very thing
  * being asked for. Every [AuthorizationResource] case has a corresponding case here.
  */
-enum class AuthorizationResourceType {
-    TodoList,
-    Todo,
+enum class AuthorizationResourceType(
+    /** The type's name in the authorization model (`fga/authorization-model.fga`), e.g. `todo_list`. */
+    val modelName: String,
+) {
+    TodoList("todo_list"),
+    Todo("todo"),
+    ;
+
+    companion object {
+        /** The type named [modelName] in the authorization model, or null if there's none. */
+        fun ofModelName(modelName: String): AuthorizationResourceType? = entries.find { it.modelName == modelName }
+    }
 }
 
 val AuthorizationResource.type: AuthorizationResourceType

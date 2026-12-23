@@ -30,6 +30,13 @@ redis:
   host: ${REDIS_HOST:localhost}
   port: ${REDIS_PORT:6379}
   password: ${REDIS_PASSWORD:valkey}
+jobs:
+  # How many background jobs this replica runs at once; 0 runs none (another replica must).
+  workers: ${JOBS_WORKERS:2}
+  # How long a dead or orphaned job is kept before it's purged.
+  retention: ${JOBS_RETENTION:336h}
+  # How long an idle worker waits before looking for due jobs again.
+  pollInterval: ${JOBS_POLL_INTERVAL:1s}
 openfga:
   apiUrl: ${OPENFGA_APIURL:http://localhost:8081}
   storeName: ${OPENFGA_STORENAME:todo}

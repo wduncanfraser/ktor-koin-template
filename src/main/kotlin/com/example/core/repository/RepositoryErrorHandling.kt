@@ -55,6 +55,13 @@ fun Result<Int, RepositoryError>.mapExpectingOne(): RepositoryResult<Unit> =
     }
 
 /**
+ * Helper function that discards a query result's value, such as a statement's row count, keeping only whether it
+ * succeeded. Use it when any row count is acceptable (an insert, an `ON CONFLICT DO NOTHING`, a delete that may find
+ * nothing), and [mapExpectingOne] when exactly one row must be affected.
+ */
+fun <V> Result<V, RepositoryError>.toUnit(): RepositoryResult<Unit> = map { }
+
+/**
  * Helper function that transforms a nullable query result to a concrete query result.
  * Returns [RepositoryError.RecordNotFound] if null.
  */
@@ -78,5 +85,5 @@ fun RepositoryResult<Unit>.ignoreNotFound(): RepositoryResult<Unit> {
     return this.recoverIf(
         { it is RepositoryError.RecordNotFound },
         { },
-    ).map { }
+    )
 }

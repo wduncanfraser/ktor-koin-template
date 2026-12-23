@@ -4,6 +4,8 @@ import com.example.core.authorization.AuthorizationError
 import com.example.core.authorization.AuthorizationResource
 import com.example.core.authorization.AuthorizationResourceType
 import com.example.core.authorization.AuthorizationService
+import com.example.core.authorization.DeleteTuplesJobHandler
+import com.example.core.jobs.JobQueue
 import com.example.core.authorization.AuthorizationTuple
 import com.example.core.authorization.Permission
 import com.example.core.domain.Page
@@ -38,6 +40,7 @@ class TodoService(
     private val ctx: DSLContext,
     private val todoRepository: TodoRepository,
     private val authorizationService: AuthorizationService,
+    private val jobQueue: JobQueue,
 ) {
     /**
      * Resolves the caller's authorized lists via [AuthorizationService] before opening the DB
@@ -162,8 +165,8 @@ class TodoService(
     }
 
     /**
-     * Deletes the `parent_list` tuple in the same transaction as the row delete — if the tuple
-     * delete fails, the row delete rolls back too, rather than leaving an orphaned tuple behind.
+     * Deletes the row and enqueues a [DeleteTuplesJobHandler] in one transaction, so the todo's tuples are deleted
+     * after commit, with retries, rather than in the request.
      */
     suspend fun deleteTodo(
         userId: String,
@@ -180,13 +183,11 @@ class TodoService(
                 todoRepository.delete(c, todoListId, id)
                     .mapError { it.toServiceError(TodoServiceError.TodoNotFound(id)) }
                     .bind()
-                authorizationService.deleteTuples(listOf(
-                    AuthorizationTuple.ResourceRelation(
-                        child = AuthorizationResource.Todo(id, todoListId),
-                        relation = "parent_list",
-                        parent = AuthorizationResource.TodoList(todoListId),
-                    )
-                )).mapError { it.toServiceError() }.bind()
+                // Its tuples are deleted after commit, by a job committed with the delete.
+                val resource = AuthorizationResource.Todo(id, todoListId)
+                jobQueue.enqueue(c.dsl(), DeleteTuplesJobHandler.KIND, DeleteTuplesJobHandler.payload(resource))
+                    .mapError { it.toServiceError() }
+                    .bind()
             }
         }.bind()
     }
@@ -207,9 +208,10 @@ class TodoService(
                     }
                 }
 
-                is RepositoryError.RecordConstraintViolation -> TodoServiceError.UnhandledServiceError(this.t)
-                is RepositoryError.LockTimeout -> TodoServiceError.UnhandledServiceError(this.t)
-                is RepositoryError.UnhandledException -> TodoServiceError.UnhandledServiceError(this.t)
+                is RepositoryError.RecordConstraintViolation,
+                is RepositoryError.LockTimeout,
+                is RepositoryError.UnhandledException,
+                -> TodoServiceError.UnhandledServiceError(cause)
             }
         }
 

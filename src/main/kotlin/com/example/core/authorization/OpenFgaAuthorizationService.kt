@@ -193,35 +193,35 @@ class OpenFgaAuthorizationService(
 
     /**
      * Not atomic: enumerates via Read then deletes via Write, chunked at OpenFGA's
-     * 100-tuple/request cap (see [deleteKeysChunked]). Callers run it alongside the DB row delete,
-     * but Postgres and OpenFGA are separate systems — a total OpenFGA failure rolls the DB delete
-     * back, while a partial failure past a chunk boundary can leave the resource half-cleaned until
-     * the (idempotent) delete is retried.
+     * 100-tuple/request cap (see [deleteKeysChunked]). A partial failure past a chunk boundary leaves
+     * the resource half-cleaned until it's retried; it's idempotent, and [DeleteTuplesJobHandler] retries it.
      */
     override suspend fun deleteAllTuplesFor(
-        resource: AuthorizationResource,
-    ): Result<Unit, AuthorizationError> = traceOperation("openfga.deleteAllTuplesFor", resource.toFgaObject()) {
+        type: AuthorizationResourceType,
+        id: UUID,
+    ): Result<Unit, AuthorizationError> = traceOperation("openfga.deleteAllTuplesFor", fgaObject(type, id)) {
+        val resource = fgaObject(type, id)
         try {
             // Phase 1: structural links pointing AT the resource (its children's parent links) —
             // the large, possibly multi-chunk set, and none of it grants anyone access to the
             // resource itself.
-            resource.structuralReadQueries().forEach { deleteKeysChunked(readAllKeys(it)) }
+            structuralReadQueries(type, resource).forEach { deleteKeysChunked(readAllKeys(it)) }
             // Phase 2: relations held directly ON the resource (owner/editor/viewer) — reached only
             // if phase 1 fully succeeded, so a partial failure never strips the caller's own grant
             // before its dependents are cleaned up. See [AuthorizationService.deleteAllTuplesFor].
-            deleteKeysChunked(readAllKeys(resource.directReadQuery()))
+            deleteKeysChunked(readAllKeys(ReadQuery(objectRef = resource)))
             Ok(Unit)
         } catch (e: ApiException) {
-            logger.error(e) { "OpenFGA deleteAllTuplesFor failed for ${resource.toFgaObject()}" }
+            logger.error(e) { "OpenFGA deleteAllTuplesFor failed for $resource" }
             Err(AuthorizationError.WriteFailed(e))
         } catch (e: FgaInvalidParameterException) {
-            logger.error(e) { "OpenFGA deleteAllTuplesFor failed for ${resource.toFgaObject()}" }
+            logger.error(e) { "OpenFGA deleteAllTuplesFor failed for $resource" }
             Err(AuthorizationError.WriteFailed(e))
         } catch (e: FgaValidationError) {
-            logger.error(e) { "OpenFGA deleteAllTuplesFor failed for ${resource.toFgaObject()}" }
+            logger.error(e) { "OpenFGA deleteAllTuplesFor failed for $resource" }
             Err(AuthorizationError.WriteFailed(e))
         } catch (e: ChunkedDeleteFailedException) {
-            logger.error(e) { "OpenFGA deleteAllTuplesFor failed for ${resource.toFgaObject()}" }
+            logger.error(e) { "OpenFGA deleteAllTuplesFor failed for $resource" }
             Err(AuthorizationError.WriteFailed(e))
         }
     }
@@ -353,22 +353,18 @@ private class ChunkedDeleteFailedException(message: String, cause: Throwable?) :
 /** A single OpenFGA Read filter — an object (full or type-only) with optional user/relation. */
 private data class ReadQuery(val objectRef: String, val user: String? = null, val relation: String? = null)
 
-/** Read queries for structural links that point AT this resource (from other resources). */
-private fun AuthorizationResource.structuralReadQueries(): List<ReadQuery> = when (this) {
-    is AuthorizationResource.TodoList ->
-        listOf(ReadQuery(objectRef = "todo:", user = toFgaObject(), relation = "parent_list"))
-    is AuthorizationResource.Todo -> emptyList()
+/** Read queries for structural links that point AT the resource [fgaObject] of [type] (from other resources). */
+private fun structuralReadQueries(type: AuthorizationResourceType, fgaObject: String): List<ReadQuery> = when (type) {
+    AuthorizationResourceType.TodoList ->
+        listOf(ReadQuery(objectRef = "todo:", user = fgaObject, relation = "parent_list"))
+    AuthorizationResourceType.Todo -> emptyList()
 }
 
-/** Read query for the relations held directly ON this resource. */
-private fun AuthorizationResource.directReadQuery(): ReadQuery = ReadQuery(objectRef = toFgaObject())
+private fun AuthorizationResourceType.toFgaType(): String = modelName
 
-private fun AuthorizationResourceType.toFgaType(): String = when (this) {
-    AuthorizationResourceType.TodoList -> "todo_list"
-    AuthorizationResourceType.Todo -> "todo"
-}
+private fun fgaObject(type: AuthorizationResourceType, id: UUID): String = "${type.toFgaType()}:$id"
 
-private fun AuthorizationResource.toFgaObject(): String = "${type.toFgaType()}:$id"
+private fun AuthorizationResource.toFgaObject(): String = fgaObject(type, id)
 
 // ResourceRelation direction is not symmetric with UserRelation: `parent_list` is a relation
 // defined ON `type todo` (see fga/authorization-model.fga), pointing to a `todo_list` — so the

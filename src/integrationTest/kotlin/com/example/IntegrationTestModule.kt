@@ -4,17 +4,20 @@ import com.example.authn.authNModule
 import com.example.config.AuthenticationConfig
 import com.example.config.CorsConfig
 import com.example.config.DatabaseConfig
+import com.example.config.JobsConfig
 import com.example.config.OpenFgaConfig
 import com.example.config.RedisConfig
-import com.example.config.apiRoutes
 import com.example.config.TRACER_INSTRUMENTATION_SCOPE
+import com.example.config.apiRoutes
 import com.example.config.configureCors
+import com.example.config.configureJobs
 import com.example.config.configureMonitoring
 import com.example.config.configureSecurity
 import com.example.config.configureSerialization
 import com.example.config.configureStatusPages
 import com.example.config.configureTracing
 import com.example.config.databaseModule
+import com.example.config.jobsModule
 import com.example.config.monitoringModule
 import com.example.config.openFgaModule
 import com.example.config.redisModule
@@ -65,6 +68,8 @@ fun Application.integrationTestModule(
             databaseModule(databaseConfig),
             redisModule(redisConfig),
             openFgaModule(openFgaConfig),
+            // No workers: tests run jobs themselves (IntegrationTestBase.runDueJobs).
+            jobsModule(JobsConfig(workers = 0)),
             todoModule,
             todoListModule,
         )
@@ -79,6 +84,7 @@ fun Application.integrationTestModule(
 
     // Warmup the database
     warmupDatabase()
+    configureJobs()
 
     routing {
         apiRoutes(maxBodyBytes = TEST_MAX_BODY_BYTES)

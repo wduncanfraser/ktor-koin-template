@@ -2,6 +2,7 @@ package com.example
 
 import com.example.config.apiRoutes
 import com.example.config.configureCors
+import com.example.config.configureJobs
 import com.example.config.configureKoin
 import com.example.config.configureMonitoring
 import com.example.config.configureSecurity
@@ -34,6 +35,7 @@ fun Application.module() {
 
     // Warmup the database
     warmupDatabase()
+    configureJobs()
 
     routing {
         swaggerUI(path = "swagger", swaggerFile = "openapi/todo.yaml")
