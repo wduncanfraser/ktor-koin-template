@@ -11,6 +11,7 @@ import com.example.config.TRACER_INSTRUMENTATION_SCOPE
 import com.example.config.configureCors
 import com.example.config.configureMonitoring
 import com.example.config.configureSecurity
+import com.example.config.configureSerialization
 import com.example.config.configureStatusPages
 import com.example.config.configureTracing
 import com.example.config.databaseModule
@@ -21,9 +22,7 @@ import com.example.config.redisModule
 import com.example.config.warmupDatabase
 import com.example.todo.todoModule
 import com.example.todolist.todoListModule
-import io.ktor.serialization.kotlinx.json.*
 import io.ktor.server.application.*
-import io.ktor.server.plugins.contentnegotiation.*
 import io.ktor.server.plugins.statuspages.*
 import io.ktor.server.routing.*
 import io.opentelemetry.api.OpenTelemetry
@@ -52,7 +51,7 @@ fun Application.integrationTestModule(
     corsConfig: CorsConfig,
     openTelemetry: OpenTelemetry = OpenTelemetry.noop(),
 ) {
-    install(ContentNegotiation) { json() }
+    configureSerialization()
 
     configureCors(corsConfig)
 

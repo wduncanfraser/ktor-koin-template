@@ -1,5 +1,6 @@
 package com.example.core.api.exceptions
 
+import com.example.generated.api.models.ErrorItemContract
 import io.ktor.http.HttpStatusCode
 
 /**
@@ -11,5 +12,5 @@ data class ProblemDetailsException(
     val statusCode: HttpStatusCode,
     override val message: String,
     override val cause: Throwable? = null,
-    val errors: Map<String, List<String>>? = null,
+    val errors: List<ErrorItemContract>? = null,
 ) : RuntimeException()

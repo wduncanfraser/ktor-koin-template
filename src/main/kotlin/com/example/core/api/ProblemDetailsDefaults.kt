@@ -6,8 +6,8 @@ package com.example.core.api
  * reads the same regardless of which code path produced it.
  *
  * Some categories only define `TYPE`: their message legitimately varies per call site (e.g.
- * [NotFound] embeds the missing id, [BadRequest] echoes the parse failure) and hardcoding one here
- * would be wrong, not just redundant. Only add a `MESSAGE` constant when every call site already
+ * [NotFound] embeds the missing id) and hardcoding one here would be wrong, not just
+ * redundant. Only add a `MESSAGE` constant when every call site already
  * uses the exact same text.
  */
 object ProblemDetailsDefaults {
@@ -42,6 +42,9 @@ object ProblemDetailsDefaults {
 
     object BadRequest {
         const val TYPE = "https://example.com/errors/bad-request"
+
+        /** A request that doesn't match the API specification; `errors` says what's wrong with each field. */
+        const val CONTRACT_VIOLATION = "The request doesn't match the API specification"
     }
 
     /** A request body over the configured limit. Uses [BadRequest]'s type. */

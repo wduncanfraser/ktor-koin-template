@@ -3,7 +3,6 @@ package com.example.generated.api.models
 import kotlin.Int
 import kotlin.String
 import kotlin.collections.List
-import kotlin.collections.Map
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -38,8 +37,8 @@ public data class ProblemDetailsContract(
   @SerialName("instance")
   public val instance: String,
   /**
-   * Field-level validation errors, keyed by field path with a list of messages per field.
+   * The errors in specific parts of the request, one item each. Today they appear on a 400 for a request that doesn't match the API specification and on a 422 for one that breaks a business rule; other statuses may add items with their own codes. A server fault isn't about the request, so a 500 has none.
    */
   @SerialName("errors")
-  public val errors: Map<String, List<String>?>? = null,
+  public val errors: List<ErrorItemContract>? = null,
 )
