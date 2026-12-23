@@ -79,21 +79,21 @@ private class Recurring : JobHandler {
 }
 
 class JobsIntegrationTest : IntegrationTestBase({
-    val queue = JobQueue()
+    val repository = JobRepository()
     fun dsl() = application.get<DSLContext>()
     fun worker(vararg handlers: JobHandler) = JobWorker(
-        dsl(), queue, handlers.toList(), JobsConfig(workers = 0), SimpleMeterRegistry(),
+        dsl(), repository, handlers.toList(), JobsConfig(workers = 0), SimpleMeterRegistry(),
         OpenTelemetry.noop().getTracer("test"),
     )
     suspend fun enqueue(failures: Int = 0, n: Int = 0, kind: JobKind = FLAKY) =
-        queue.enqueue(dsl(), kind, buildJsonObject { put("failures", failures); put("n", n) }).isOk shouldBe true
+        repository.enqueue(dsl(), kind, buildJsonObject { put("failures", failures); put("n", n) }).isOk shouldBe true
     suspend fun job() = dsl().selectFrom(JOB).awaitSingle()
     suspend fun makeDue() = dsl().update(JOB).set(JOB.RUN_AT, DSL.field("now()", JOB.RUN_AT.dataType)).awaitSingle()
 
     test("started workers run enqueued jobs until stopped") {
         val handler = Flaky()
         val worker = JobWorker(
-            dsl(), queue, listOf(handler), JobsConfig(workers = 2), SimpleMeterRegistry(),
+            dsl(), repository, listOf(handler), JobsConfig(workers = 2), SimpleMeterRegistry(),
             OpenTelemetry.noop().getTracer("test"),
         )
         val running = worker.start(this)
@@ -139,7 +139,7 @@ class JobsIntegrationTest : IntegrationTestBase({
 
     test("a run that outlasts its kind's timeout fails, and is retried") {
         val worker = worker(Slow())
-        queue.enqueue(dsl(), Slow().kind, JsonObject(emptyMap())).isOk shouldBe true
+        repository.enqueue(dsl(), Slow().kind, JsonObject(emptyMap())).isOk shouldBe true
 
         worker.runDue(10) shouldBe 1
         val failed = job()
@@ -211,7 +211,7 @@ class JobsIntegrationTest : IntegrationTestBase({
 
         val registry = PrometheusMeterRegistry(PrometheusConfig.DEFAULT)
         val worker = JobWorker(
-            dsl(), queue, listOf(Flaky(), Recurring()), JobsConfig(workers = 0), registry,
+            dsl(), repository, listOf(Flaky(), Recurring()), JobsConfig(workers = 0), registry,
             OpenTelemetry.noop().getTracer("test"),
         )
         worker.sampleQueue()
@@ -246,7 +246,7 @@ class JobsIntegrationTest : IntegrationTestBase({
         insert(FLAKY.name, dead = false, stale = true) // live, and its kind is registered
 
         val worker = worker(Flaky())
-        PurgeJobHandler(dsl(), queue, retention = 1.days) { worker.kinds }
+        PurgeJobHandler(dsl(), repository, retention = 1.days) { worker.kinds }
             .handle(JsonObject(emptyMap())).isOk shouldBe true
 
         dsl().select(JOB.PAYLOAD).from(JOB).asFlow().toList().map { it.value1()?.data() }

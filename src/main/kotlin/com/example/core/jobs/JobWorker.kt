@@ -80,7 +80,7 @@ fun backoff(attempts: Int, random: Random = Random.Default): Duration {
 @Suppress("LongParameterList")
 class JobWorker(
     private val dsl: DSLContext,
-    private val queue: JobQueue,
+    private val repository: JobRepository,
     handlers: List<JobHandler>,
     private val config: JobsConfig,
     private val meterRegistry: MeterRegistry,
@@ -130,7 +130,7 @@ class JobWorker(
      * they have no rows, so their series always exist. A failed sample keeps the previous values.
      */
     suspend fun sampleQueue() {
-        queue.stats(dsl)
+        repository.stats(dsl)
             .onErr { logger.warn(it.cause) { "Couldn't sample the job queue" } }
             .onOk { sampled ->
                 val stats = handlers.keys.associateWith { KindStats(it, 0, 0, 0.0) } + sampled.associateBy { it.kind }
@@ -150,7 +150,7 @@ class JobWorker(
      */
     suspend fun runDue(limit: Int): Int {
         if (!registered.get()) registerSchedules()
-        val jobs = queue.claim(dsl, handlers.keys, limit, lease)
+        val jobs = repository.claim(dsl, handlers.keys, limit, lease)
             .onErr { logger.error(it.cause) { "Couldn't claim jobs" } }
             .get()
             .orEmpty()
@@ -161,7 +161,7 @@ class JobWorker(
     /** Retried by each [runDue] until it succeeds, so the service may start while Postgres is down. */
     private suspend fun registerSchedules() {
         val failure = handlers.values.filter { it.interval != null }
-            .firstNotNullOfOrNull { queue.register(dsl, it.kind).getError() }
+            .firstNotNullOfOrNull { repository.register(dsl, it.kind).getError() }
         if (failure == null) {
             registered.set(true)
         } else {
@@ -209,9 +209,9 @@ class JobWorker(
             else -> "dead"
         }
         val saved = when {
-            interval != null -> queue.reschedule(dsl, job, interval, error?.message, resetAttempts = true)
-            error == null -> queue.delete(dsl, job)
-            else -> queue.reschedule(dsl, job, backoff(job.attempts), error.message, resetAttempts = false)
+            interval != null -> repository.reschedule(dsl, job, interval, error?.message, resetAttempts = true)
+            error == null -> repository.delete(dsl, job)
+            else -> repository.reschedule(dsl, job, backoff(job.attempts), error.message, resetAttempts = false)
         }
         saved.onErr { logger.error(it.cause) { "Couldn't record the outcome of job ${job.id}" } }
         meterRegistry.counter("jobs.runs", "kind", job.kind, "outcome", outcome).increment()

@@ -13,9 +13,6 @@ import org.jooq.impl.DSL
 import java.time.Instant
 import kotlin.time.Duration
 
-/** A key's row as a retry finds it: the first request's fingerprint, and the response to replay. */
-data class StoredKey(val fingerprint: String, val response: StoredResponse?)
-
 /**
  * The `idempotency_key` table. Times are the database's (`now()`), so replicas with skewed clocks agree on which keys
  * have expired.

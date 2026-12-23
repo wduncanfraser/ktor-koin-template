@@ -35,6 +35,9 @@ data class IdempotencyKey(val userId: String, val key: String, val fingerprint: 
 /** The response a retry replays: the first request's status and body, byte for byte. */
 data class StoredResponse(val status: Int, val body: String)
 
+/** A key as a retry finds it: the first request's fingerprint, and the response to replay. */
+data class StoredKey(val fingerprint: String, val response: StoredResponse?)
+
 /**
  * What makes a create idempotent: the [key], and the response to store for it. [encode] renders the created value as
  * the response body; it comes from the controller, so services never see API types.
@@ -55,10 +58,11 @@ sealed interface IdempotencyError {
     /** The key was used before with a different request (another body, or another endpoint). */
     data object KeyReused : IdempotencyError
 
-    data class Repository(val error: RepositoryError) : IdempotencyError
+    /** The key couldn't be claimed or stored. The caller can only treat it as unexpected; [cause] is for logging. */
+    data class Unexpected(val cause: Throwable?) : IdempotencyError
 }
 
-private val NO_RESPONSE = RepositoryError.UnhandledException(IllegalStateException("idempotency key has no response"))
+private fun RepositoryError.unexpected() = IdempotencyError.Unexpected(cause)
 
 /**
  * Makes creates idempotent. A service calls [run] inside the create's transaction, so the key's row commits or rolls
@@ -90,7 +94,7 @@ class Idempotency(private val repository: IdempotencyRepository, private val ttl
                 val value = create().bind()
                 val response = StoredResponse(request.status, request.encode(value))
                 repository.complete(ctx, request.key, response)
-                    .mapError { mapError(IdempotencyError.Repository(it)) }
+                    .mapError { mapError(it.unexpected()) }
                     .bind()
                 Idempotent.Created(value, response)
             }
@@ -100,17 +104,18 @@ class Idempotency(private val repository: IdempotencyRepository, private val ttl
     /** Claims [key], returning null if this request owns it now, or the response to replay if it was used before. */
     private suspend fun claim(ctx: DSLContext, key: IdempotencyKey): Result<StoredResponse?, IdempotencyError> =
         repository.claim(ctx, key, ttl)
-            .mapError { IdempotencyError.Repository(it) }
+            .mapError { it.unexpected() }
             .andThen { owned -> if (owned) Ok(null) else replay(ctx, key) }
 
     private suspend fun replay(ctx: DSLContext, key: IdempotencyKey): Result<StoredResponse, IdempotencyError> =
         repository.get(ctx, key)
-            .mapError { IdempotencyError.Repository(it) }
+            .mapError { it.unexpected() }
             .andThen { stored ->
                 when {
                     stored.fingerprint != key.fingerprint -> Err(IdempotencyError.KeyReused)
                     // A committed row always has its response; one without is a row no create finished.
-                    stored.response == null -> Err(IdempotencyError.Repository(NO_RESPONSE))
+                    stored.response == null ->
+                        Err(IdempotencyError.Unexpected(IllegalStateException("idempotency key has no response")))
                     else -> Ok(stored.response)
                 }
             }
