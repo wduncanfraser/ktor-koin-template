@@ -2,6 +2,7 @@ package com.example.config
 
 import com.sksamuel.cohort.HealthCheck
 import com.sksamuel.cohort.HealthCheckResult
+import io.github.oshai.kotlinlogging.KotlinLogging
 import io.ktor.server.application.Application
 import io.ktor.server.config.property
 import io.micrometer.core.instrument.Gauge
@@ -14,7 +15,7 @@ import io.r2dbc.pool.ConnectionPoolConfiguration
 import io.r2dbc.spi.ConnectionFactories
 import io.r2dbc.spi.ConnectionFactoryOptions
 import kotlinx.coroutines.reactive.awaitSingle
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.Serializable
 import org.jooq.DSLContext
 import org.jooq.SQLDialect
@@ -23,13 +24,24 @@ import org.jooq.impl.DefaultConfiguration
 import org.koin.core.module.Module
 import org.koin.dsl.module
 import org.koin.ktor.ext.inject
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+
+private val logger = KotlinLogging.logger {}
 
 /**
  * Method to run a noop query in jooq. This triggers all jooq class loading
  */
+/**
+ * Opens the pool's connections in the background. Startup doesn't wait for Postgres: if it's down, the service still
+ * starts, `/health` reports it unready, and connections open once it answers.
+ */
 fun Application.warmupDatabase() {
-    val ctx by inject<DSLContext>()
-    runBlocking { ctx.selectOne().awaitSingle() }
+    val pool by inject<ConnectionPool>()
+    pool.warmup().subscribe(
+        { opened -> logger.debug { "Opened $opened database connections" } },
+        { cause -> logger.warn(cause) { "Database warmup failed; connections will open on first use" } },
+    )
 }
 
 fun Application.databaseModule(): Module {
@@ -105,25 +117,16 @@ fun ConnectionPool.bindTo(registry: PrometheusMeterRegistry) {
     }
 }
 
-/**
- * Health check for the amount of allocated connections in an R2DBC [ConnectionPool]
- *
- * The check is considered healthy if the allocated connection count - idle and active - is >= [minAllocated].
- */
-class ConnectionPoolMinAllocated(
-    private val pool: ConnectionPool,
-    private val minAllocated: Int,
-    override val name: String = "r2dbc_connections",
+/** Ready only when Postgres answers a query within [timeout]. */
+class PostgresHealthCheck(
+    private val ctx: DSLContext,
+    private val timeout: Duration = 2.seconds,
+    override val name: String = "postgres",
 ) : HealthCheck {
-    override suspend fun check(): HealthCheckResult {
-        val metrics = pool.metrics.orElse(null)
-            ?: return HealthCheckResult.unhealthy("Pool metrics unavailable", null)
-        val allocated = metrics.allocatedSize()
-        val msg = "$allocated connections allocated to pool ${pool.metadata.name} [minAllocated: $minAllocated]"
-        return if (allocated >= minAllocated) {
-            HealthCheckResult.healthy(msg)
-        } else {
-            HealthCheckResult.unhealthy(msg, null)
-        }
-    }
+    override suspend fun check(): HealthCheckResult = runCatching {
+        withTimeout(timeout) { ctx.selectOne().awaitSingle() }
+    }.fold(
+        onSuccess = { HealthCheckResult.healthy("Postgres answered") },
+        onFailure = { HealthCheckResult.unhealthy("Postgres didn't answer", it) },
+    )
 }

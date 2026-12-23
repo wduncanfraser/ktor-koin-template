@@ -108,7 +108,7 @@ In `docker compose`, OpenFGA persists to the shared Postgres instance (its own `
 
 ## Observability
 
-Three signals: **metrics** on Micrometer → Prometheus (`/metrics`), **health** on Cohort (`/health`), and **distributed tracing** on OpenTelemetry. Logs are JSON on stdout, one object per line (logstash-logback-encoder, configured in `logback.xml`). Lines written during a request carry its `request_id` and the active `trace_id`/`span_id`, so a trace leads straight to its logs and back.
+Three signals: **metrics** on Micrometer → Prometheus (`/metrics`), **health** on Cohort (`/health`: Postgres answers a query, Valkey, no deadlocked threads), and **distributed tracing** on OpenTelemetry. The service starts while Postgres is down: the pool opens its connections in the background, and `/health` reports unready until Postgres answers. Logs are JSON on stdout, one object per line (logstash-logback-encoder, configured in `logback.xml`). Lines written during a request carry its `request_id` and the active `trace_id`/`span_id`, so a trace leads straight to its logs and back.
 
 Tracing is set up in `config/Tracing.kt`. A single `OpenTelemetry` instance is built by the SDK autoconfigure module — so exporter, endpoint, sampler, and service name all come from the standard `OTEL_*` environment variables — and injected via Koin into the instrumentation. Spans are produced for:
 
@@ -219,13 +219,15 @@ Settings come from environment variables (read by `src/main/resources/applicatio
 | `REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD` | `localhost` / `6379` / `valkey` | Valkey, for sessions |
 | `OPENFGA_APIURL` | `http://localhost:8081` | OpenFGA's API |
 | `OPENFGA_STORENAME` / `OPENFGA_STOREID` | `todo` / unset | The store; set the id in any shared environment |
-| `CORS_ALLOWEDHOSTS` | `localhost:5173` | Comma-separated hosts allowed to call the API |
+| `CORS_ALLOWEDHOSTS` | unset | Comma-separated hosts whose `http` and `https` origins may call the API, with credentials (the session cookie). A wildcard is refused at startup. |
 | `AUTHENTICATION_SESSIONCOOKIENAME` | `example-cookie-id` | The session cookie's name |
 | `AUTHENTICATION_SESSIONSIGNINGKEY` | a development key | Hex key that signs session cookies; set your own anywhere shared |
-| `AUTHENTICATION_OAUTH_CLIENTID` / `_CLIENTSECRET` | unset | The Discord application's credentials |
+| `AUTHENTICATION_OAUTH_CLIENTID` / `_CLIENTSECRET` | required | The Discord application's credentials; the service won't start without them |
 | `AUTHENTICATION_OAUTH_CALLBACKURL` | `http://localhost:8080/callback` | Where Discord sends the browser back; `https` makes the session cookie `Secure` |
 | `AUTHENTICATION_OAUTH_POSTLOGINREDIRECTURL` | `http://localhost:5173` | Where the browser goes after signing in |
 | `OTEL_*` | export off | Standard OpenTelemetry SDK settings; see [Observability](#observability) |
+
+**Browser and service callers.** `CORS_ALLOWEDHOSTS` only decides which browser origins may read the API's responses; it isn't access control, authentication is. Requests from other origins are still served, without CORS headers, and tools and other services don't send `Origin` at all. Leave it unset for a service no browser calls; `.env.example` and `compose.yaml` set the Vite dev server's origin. The session is a cookie from the Discord sign-in, which suits a web client: a service called by other services would authenticate them another way, such as bearer tokens or mTLS, which the template doesn't include.
 
 ## Build & Test Commands
 
