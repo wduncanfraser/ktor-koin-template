@@ -197,7 +197,7 @@ class TodoService(
                 // Its tuples are deleted after commit, by a job committed with the delete.
                 val resource = AuthorizationResource.Todo(id, todoListId)
                 jobQueue.enqueue(c.dsl(), DeleteTuplesJobHandler.KIND, DeleteTuplesJobHandler.payload(resource))
-                    .mapError { it.toServiceError() }
+                    .mapError { TodoServiceError.UnhandledServiceError(it.cause) }
                     .bind()
             }
         }.bind()
@@ -228,7 +228,7 @@ class TodoService(
 
         private fun IdempotencyError.toServiceError(): TodoServiceError = when (this) {
             IdempotencyError.KeyReused -> TodoServiceError.IdempotencyKeyReused
-            is IdempotencyError.Repository -> error.toServiceError()
+            is IdempotencyError.Unexpected -> TodoServiceError.UnhandledServiceError(cause)
         }
 
         /**

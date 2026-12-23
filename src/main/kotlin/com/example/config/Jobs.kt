@@ -2,6 +2,7 @@ package com.example.config
 
 import com.example.core.jobs.JobHandler
 import com.example.core.jobs.JobQueue
+import com.example.core.jobs.JobRepository
 import com.example.core.jobs.JobWorker
 import com.example.core.jobs.PurgeJobHandler
 import io.ktor.server.application.*
@@ -25,7 +26,8 @@ fun Application.jobsModule(): Module {
 
 fun jobsModule(config: JobsConfig): Module = module {
     single { config }
-    single { JobQueue() }
+    single { JobRepository() }
+    single { JobQueue(get()) }
     single { JobWorker(get(), get(), getAll(), get(), get<PrometheusMeterRegistry>(), get()) }
     single {
         PurgeJobHandler(get(), get(), config.retentionDuration) { get<JobWorker>().kinds }
