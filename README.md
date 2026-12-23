@@ -13,6 +13,7 @@ An opinionated Ktor template for async Kotlin web services. Encodes an API-first
 **API**
 
 - Fabrikt — generates controller interfaces and request/response models from OpenAPI spec
+- openapi-request-validator-core — checks requests against the OpenAPI spec (Fabrikt generates no validation)
 - Kotlinx Serialization (JSON)
 - Swagger UI served at `/swagger`
 - RFC 9457 Problem Details for structured API error responses
@@ -278,24 +279,26 @@ Every error is RFC 9457 Problem Details (`application/problem+json`): `type`, `t
 
 | Status | `type` (under `https://example.com/errors/`) | When |
 |---|---|---|
-| 400 | `bad-request` | The request doesn't match the contract: malformed JSON, a missing field, a wrong type, an unparsable parameter, a `pageSize` outside 1–100 or a `page` below 1 |
+| 400 | `bad-request` | The request doesn't match the contract: malformed JSON, a missing field, a wrong type, an unparsable parameter, a name that's empty or over 255 characters (code points, so an emoji counts once), an empty description, a `pageSize` outside 1–100 or a `page` below 1 |
 | 401 | `unauthorized` | No valid session (`Authentication required`), or sign-in failed (`/callback`: a mismatched `state`, denied consent, a code Discord rejects) |
 | 403 | `forbidden` | The user can read the resource but lacks the permission |
 | 404 | `not-found` | The resource doesn't exist, the user can't read it, or the id isn't a hyphenated UUID (any case) |
 | 405 | `bad-request` | The path doesn't define the method; the `Allow` header lists the ones it does |
 | 413 | `bad-request` | The body is over `SERVER_MAX_BODY_BYTES`, whether or not it declares its length |
 | 415 | `bad-request` | The body isn't `application/json` |
-| 422 | `unprocessable-entity` | The service's own rules: an empty name or one over 255 characters (code points, so an emoji counts once), an empty description |
+| 422 | `unprocessable-entity` | A rule the contract can't express, such as uniqueness or a date relative to now. The template has none yet: its field rules are in the contract, and the services check them again for callers that bypass HTTP |
 | 500 | `server-error` | Anything unexpected. The cause is logged, never returned. |
 | 502 | `bad-gateway` | Discord couldn't be reached or failed during sign-in (`/callback`) |
 
-`errors` lists what's wrong, one item per error. Each item has a machine-readable `code` and a human-readable `detail`, and names its source: `pointer` (an RFC 6901 JSON Pointer into the request body; `""` is the whole body), `parameter` or `header`. The `ErrorItem` schema in the contract lists the codes. A 400's `detail` is `The request doesn't match the API specification` and its items have a fixed `detail` per code, in the service's own words: the parser's message is logged, never returned. A 422's items carry the rule's own message:
+`errors` lists what's wrong, one item per error. Each item has a machine-readable `code` and a human-readable `detail`, and names its source: `pointer` (an RFC 6901 JSON Pointer into the request body; `""` is the whole body), `parameter` or `header`. The `ErrorItem` schema in the contract lists the codes. A 400's `detail` is `The request doesn't match the API specification` and its items have a fixed `detail` per code, in the service's own words: the validator's message is logged, never returned. A 422's items carry the rule's own message.
 
 ```json
-{"type": "https://example.com/errors/unprocessable-entity", "title": "Unprocessable Entity", "status": 422,
- "detail": "Request validation failed", "instance": "urn:request:…",
- "errors": [{"pointer": "/name", "code": "INVALID_SIZE", "detail": "Must have at most 255 characters."}]}
+{"type": "https://example.com/errors/bad-request", "title": "Bad Request", "status": 400,
+ "detail": "The request doesn't match the API specification", "instance": "urn:request:…",
+ "errors": [{"pointer": "/name", "code": "INVALID_SIZE", "detail": "Does not meet the length constraint."}]}
 ```
+
+Requests are checked against the bundled specification before they reach a controller (`config/ContractValidation.kt`, with Atlassian's `openapi-request-validator-core`), so a constraint added to the contract is enforced without code. Members the contract doesn't define are accepted.
 
 A request to `/api/v1` or `/sessions` without a valid session gets a 401, checked before the route, so an unknown path or wrong method is a 401 too. A frontend sends the user to `/login` itself; a redirect would take its `fetch` into Discord's login page. `/callback` clears the single-use `oauth_state` cookie whatever the outcome, and one without a `code` (consent denied) is a 401 rather than a new login.
 

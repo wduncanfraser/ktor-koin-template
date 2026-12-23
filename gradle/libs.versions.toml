@@ -10,6 +10,7 @@ kotlin = "2.5.0"
 openfga = "0.11.2"
 kotlin-logging = "8.0.7"
 konform = "0.11.1"
+openapi-request-validator = "3.0.0"
 kotlin-result = "2.3.1"
 kotlinx-coroutines = "1.11.0"
 ktor = "3.6.3"
@@ -48,6 +49,7 @@ kotest-assertions-core = { module = "io.kotest:kotest-assertions-core", version.
 kotest-runner-junit5 = { module = "io.kotest:kotest-runner-junit5", version.ref = "kotest" }
 kotlin-logging-jvm = { module = "io.github.oshai:kotlin-logging-jvm", version.ref = "kotlin-logging" }
 konform = { module = "io.konform:konform-jvm", version.ref = "konform" }
+openapi-request-validator = { module = "com.atlassian.oai:openapi-request-validator-core", version.ref = "openapi-request-validator" }
 kotlin-result = { module = "com.michael-bull.kotlin-result:kotlin-result", version.ref = "kotlin-result" }
 kotlin-result-coroutines = { module = "com.michael-bull.kotlin-result:kotlin-result-coroutines", version.ref = "kotlin-result" }
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinx-coroutines" }
@@ -66,6 +68,7 @@ ktor-server-config-yaml = { module = "io.ktor:ktor-server-config-yaml" }
 ktor-server-content-negotiation = { module = "io.ktor:ktor-server-content-negotiation" }
 ktor-server-core = { module = "io.ktor:ktor-server-core" }
 ktor-server-cors = { module = "io.ktor:ktor-server-cors" }
+ktor-server-double-receive = { module = "io.ktor:ktor-server-double-receive" }
 ktor-server-metrics-micrometer = { module = "io.ktor:ktor-server-metrics-micrometer" }
 ktor-server-netty = { module = "io.ktor:ktor-server-netty" }
 ktor-server-sessions = { module = "io.ktor:ktor-server-sessions" }
@@ -163,6 +166,7 @@ ktor-server = [
     "ktor-server-content-negotiation",
     "ktor-server-core",
     "ktor-server-cors",
+    "ktor-server-double-receive",
     "ktor-server-metrics-micrometer",
     "ktor-server-netty",
     "ktor-server-sessions",
