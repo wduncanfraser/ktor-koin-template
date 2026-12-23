@@ -18,6 +18,7 @@ import io.micrometer.prometheusmetrics.PrometheusConfig
 import io.micrometer.prometheusmetrics.PrometheusMeterRegistry
 import io.r2dbc.pool.ConnectionPool
 import kotlinx.coroutines.Dispatchers
+import org.jooq.DSLContext
 import org.koin.dsl.module
 import org.koin.ktor.ext.inject
 
@@ -35,6 +36,7 @@ val monitoringModule = module {
 fun Application.configureMonitoring() {
     val prometheusRegistry by inject<PrometheusMeterRegistry>()
     val pool by inject<ConnectionPool>()
+    val dsl by inject<DSLContext>()
     val redisConnection by inject<StatefulRedisConnection<String, String>>()
 
     install(CallId) {
@@ -55,8 +57,8 @@ fun Application.configureMonitoring() {
     // that and nothing needs to swap it out.
     @Suppress("InjectDispatcher")
     val healthChecks = HealthCheckRegistry(Dispatchers.Default) {
-        // Alert if we have no open R2DBC pool connections
-        register(ConnectionPoolMinAllocated(pool, 1))
+        // Not ready until Postgres answers: the service starts while it's down
+        register(PostgresHealthCheck(dsl))
         // Ensure redis is connecting successfully
         register(RedisHealthCheck(redisConnection))
         // Ensure threads aren't deadlocked

@@ -11,7 +11,8 @@ server:
   # The largest API request body, in bytes; a larger one is a 413.
   maxBodyBytes: ${SERVER_MAX_BODY_BYTES:1048576}
 cors:
-  allowedHosts: ${CORS_ALLOWEDHOSTS:localhost:5173}
+  # Unset, no origin is allowed: a service that no browser calls needs none.
+  allowedHosts: ${CORS_ALLOWEDHOSTS:}
 authentication:
   sessionCookieName: ${AUTHENTICATION_SESSIONCOOKIENAME:example-cookie-id}
   sessionSigningKey: ${AUTHENTICATION_SESSIONSIGNINGKEY:6819b57a326945c1968f45236589}
