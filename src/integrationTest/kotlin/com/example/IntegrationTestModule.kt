@@ -15,7 +15,6 @@ import com.example.config.configureSerialization
 import com.example.config.configureStatusPages
 import com.example.config.configureTracing
 import com.example.config.databaseModule
-import com.example.config.httpClientModule
 import com.example.config.monitoringModule
 import com.example.config.openFgaModule
 import com.example.config.redisModule
@@ -61,7 +60,7 @@ fun Application.integrationTestModule(
         modules(
             tracingTestModule(openTelemetry),
             monitoringModule,
-            httpClientModule,
+            discordStandInModule,
             authNModule,
             databaseModule(databaseConfig),
             redisModule(redisConfig),
