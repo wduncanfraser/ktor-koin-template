@@ -95,17 +95,53 @@ Access control is relationship-based (ReBAC) via [OpenFGA](https://openfga.dev/)
 
 Today, relation assignment happens only at the `todo_list` level — a `todo` has no relations of its own, so it can't be shared independently of its list. That's a deliberate simplification for this template rather than a limitation of the approach: direct per-todo relations (e.g. `owner`/`editor`/`viewer` on `type todo`, unioned with the inherited ones) could be added later purely as a model change, since the application code already checks permissions against the specific resource being acted on and writes relationship tuples generically.
 
-`AuthorizationService` (backed by `OpenFgaAuthorizationService`) exposes `check`, `listResourceIds`, `writeTuples`, `deleteTuples`, and `deleteAllTuplesFor`. A failed permission check returns 404 if the user has no access at all, or 403 if they can view the resource but lack the specific permission for the attempted action. Permission checks run before the database transaction opens, so a slow OpenFGA call never holds a pooled connection. Ownership tuples are written and removed inside the same database transaction as the resource itself, so a failed OpenFGA write rolls back the whole operation rather than leaving an inaccessible, orphaned row.
+`AuthorizationService` (backed by `OpenFgaAuthorizationService`) exposes `check`, `listResourceIds`, `writeTuples`, `deleteTuples`, and `deleteAllTuplesFor`. A failed permission check returns 404 if the user has no access at all, or 403 if they can view the resource but lack the specific permission for the attempted action. Permission checks run before the database transaction opens, so a slow OpenFGA call never holds a pooled connection. Ownership tuples are written inside the same database transaction as the resource itself, so a failed OpenFGA write rolls back the whole operation rather than leaving an inaccessible, orphaned row.
 
 Checks read from OpenFGA at its default (strong) consistency, so a permission change is reflected on the next request — which is why writing a tuple and immediately checking it works. If you enable OpenFGA's check-query cache or run read replicas in production, that guarantee weakens; pass a stronger [`consistency`](https://openfga.dev/docs/interacting/consistency) preference on the check/list calls (or accept a brief staleness window) where read-your-writes matters.
 
-Deleting a resource must clean up *every* tuple involving it, or shares and child links leak forever — OpenFGA has no cascade or delete-by-pattern, so the app enumerates the tuples (Read API) and deletes them (Write API, capped at 100 tuples/request, so large deletes are chunked). `deleteAllTuplesFor` does this: deleting a todo list removes its owner/editor/viewer relations *and* every child todo's `parent_list` link (the DB `ON DELETE CASCADE` removes the todo rows in the same transaction). It removes structural child links first and the resource's own direct relations last, so a partial failure never strips the caller's delete permission before the cleanup finishes — leaving them able to retry. This is a dual-write across two systems (Postgres + OpenFGA) that aren't one transaction: a total OpenFGA failure rolls the DB delete back, but a partial failure above the 100-tuple chunk boundary can leave a resource half-cleaned until the delete is retried (deletes are idempotent, so retries converge). The production-grade answer is the same tuple-change-feed reconciliation noted below for listing.
+Deleting a resource must clean up *every* tuple involving it, or shares and child links leak forever — OpenFGA has no cascade or delete-by-pattern, so the app enumerates the tuples (Read API) and deletes them (Write API, capped at 100 tuples/request, so large deletes are chunked). `deleteAllTuplesFor` does this: deleting a todo list removes its owner/editor/viewer relations *and* every child todo's `parent_list` link (the DB `ON DELETE CASCADE` removes the todo rows in the same transaction). It removes structural child links first and the resource's own direct relations last. Postgres and OpenFGA aren't one transaction, so the cleanup doesn't run in the request: the delete commits the row removal together with a [background job](#background-jobs) (`authorization.delete_tuples`), which runs `deleteAllTuplesFor` after commit and retries it until it succeeds (it's idempotent). Until then the leftover tuples are harmless: listings only return resources whose rows exist, and a check on a deleted resource is a 404.
 
 List endpoints (`GET /todo-lists`, `GET /todos`) use `listResourceIds` to fetch everything the caller can read, not just what they created. This template's implementation calls OpenFGA's ListObjects API live at read time, which is simple but caps out around ~1000 objects per call and doesn't scale well once a user's accessible set grows large. A production service at that scale should instead maintain its own denormalized "who can see what" index — most simply a DB join table — kept up to date by consuming OpenFGA's tuple-change feed (`/changes`), and intersect that index with the normal DB query at read time rather than calling ListObjects per request.
 
 The OpenFGA store and model are provisioned automatically — by the `fga-provision` service in `docker compose up`, and by equivalent Testcontainers in integration tests. The app resolves its store by name (`OPENFGA_STORENAME`) for local/dev convenience; because OpenFGA store names are not unique, set `OPENFGA_STOREID` to pin an exact store in any shared environment.
 
 In `docker compose`, OpenFGA persists to the shared Postgres instance (its own `openfga` database, created by `db/dev/init-db.sh`) so stores, models, and tuples survive `docker compose down`/`up`. The `openfga-migrate` service creates OpenFGA's schema, and `fga-provision` is idempotent — it creates the `todo` store + model only if one doesn't already exist, so repeated `up` never spawns a duplicate store. Integration tests still use an ephemeral in-memory OpenFGA per run.
+
+## Background jobs
+
+Work that must happen after a commit, or on a schedule, runs as a job: a row in the `job` table, run by workers in the service itself (`core/jobs/`). A service enqueues a job with `JobQueue.enqueue(c.dsl(), kind, payload)` inside its own transaction, so the job exists only if the transaction commits — no window where the change is saved but its follow-up is lost.
+
+- **Job kinds.** A handler's `JobKind` names the kind and sets how its jobs run: `maxAttempts` (default 20, written into each job's row at enqueue) and `timeout` (default 4 minutes). These belong to the kind, not the deployment, so they're code, not configuration.
+- **At least once.** A worker claims a due job with a lease (`FOR UPDATE SKIP LOCKED`, so workers never claim the same job), runs it, and deletes it. The lease is the longest handler timeout plus a minute, so a run always times out before its job can be reclaimed. A worker that stops mid-run leaves the job to be reclaimed once the lease passes, so a handler can run more than once and must be idempotent.
+- **Retries.** A failed job is retried after 2^attempts seconds (at most an hour, with jitter). After its kind's `maxAttempts` it's dead: kept, with its `last_error`, for inspection, and never claimed again. With the one-hour cap, 20 attempts span about 5–9 hours; `authorization.delete_tuples` has 100, about 2–4 days, to outlast a long OpenFGA outage.
+- **Recurring jobs.** A handler with an `interval` is recurring: it has a single row (`unique_key` = its kind), created at startup if absent, which the worker reschedules after each run, failed or not. Since a claim is exclusive, it runs once across all replicas, with no leader election.
+- **Removing a job kind.** Delete its handler. Workers only claim kinds they handle, so its rows go untouched, and the hourly `jobs.purge_dead` job deletes them once they've been untouched for `JOBS_RETENTION` (14 days by default), as it does dead jobs. The wait keeps a rolling deploy or a rollback from losing jobs the other version still runs. To remove a schedule's row at once, add a migration: `DELETE FROM job WHERE unique_key = '<kind>'`.
+- **Workers.** `JOBS_WORKERS` (default 2) jobs run at once per replica. `0` runs none, so some replicas can serve only requests; enqueueing still works. An idle worker looks for due jobs every `JOBS_POLL_INTERVAL` (default `1s`). On shutdown, workers finish their current jobs within the shutdown grace period.
+- **Observability.** Each run is a `job <kind>` span (a new trace, since a job runs outside any request), counted by `jobs_runs_total{kind, outcome}` (`success`, `retry`, `dead`). Failures are logged with `job_id` and `job_kind`. Replicas running workers sample the queue every 15 seconds into gauges per kind: `jobs_due` (due and waiting for a worker), `jobs_dead`, and `jobs_lag_seconds` (how long the oldest due job has waited past its `run_at`). Every such replica reports the same values, so aggregate them with `max`, not `sum`. Alert on a growing lag (workers can't keep up, or none are running) and on `increase(jobs_runs_total{outcome="dead"}[5m]) > 0`.
+
+Times come from the database (`now()`), so replicas with skewed clocks agree on what's due. Jobs today: `authorization.delete_tuples` (see [Authorization](#authorization)) and `jobs.purge_dead`.
+
+### Operating jobs
+
+Operating jobs is SQL against the `job` table. A dead job is one whose `attempts` reached `max_attempts`; there's no separate dead-letter queue, so retrying one is an `UPDATE`:
+
+```sql
+-- Jobs by kind: how many, and how many are dead
+SELECT kind, count(*), count(*) FILTER (WHERE attempts >= max_attempts) AS dead FROM job GROUP BY kind;
+
+-- Dead jobs of a kind, with their last error
+SELECT id, payload, attempts, last_error, updated_at FROM job
+WHERE kind = 'authorization.delete_tuples' AND attempts >= max_attempts ORDER BY updated_at DESC;
+
+-- Retry a dead job once its cause is fixed (drop the id condition to retry every dead job of a kind)
+UPDATE job SET attempts = 0, run_at = now(), last_error = NULL
+WHERE kind = 'authorization.delete_tuples' AND id = '<id>' AND attempts >= max_attempts;
+
+-- Discard a job
+DELETE FROM job WHERE id = '<id>';
+```
+
+**This queue is intentionally minimal.** It covers what a template needs: work that must follow a commit, and a few schedules. A service whose jobs carry real business work will likely outgrow it, and should extend or replace it to suit its use cases. Typical additions are an explicit `state` column (with `cancelled`), an error history instead of only `last_error`, keeping completed jobs for audit, pausing a kind, versioned payloads (a job retried days later may carry an old shape), and an admin API or UI for inspecting, retrying and discarding jobs, behind operator authorization and with an audit trail, never under `/api/v1`. Throughput has limits too: each worker loop claims and polls on its own, so an idle replica runs a claim query per loop each poll interval, and slow jobs can fill every slot and starve other kinds. At scale, use one poller per replica that claims up to its free slots in one query, per-kind concurrency limits or separate queues, and `LISTEN`/`NOTIFY` to wake idle workers on enqueue. A dedicated queue library or a message broker may serve better than growing this one.
 
 ## Observability
 
@@ -221,6 +257,9 @@ Settings come from environment variables (read by `src/main/resources/applicatio
 | `REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD` | `localhost` / `6379` / `valkey` | Valkey, for sessions |
 | `OPENFGA_APIURL` | `http://localhost:8081` | OpenFGA's API |
 | `OPENFGA_STORENAME` / `OPENFGA_STOREID` | `todo` / unset | The store; set the id in any shared environment |
+| `JOBS_WORKERS` | `2` | [Background jobs](#background-jobs) this replica runs at once; `0` runs none |
+| `JOBS_RETENTION` | `336h` | How long a dead or orphaned job is kept before it's purged (14 days) |
+| `JOBS_POLL_INTERVAL` | `1s` | How long an idle job worker waits before looking for due jobs again |
 | `CORS_ALLOWEDHOSTS` | unset | Comma-separated hosts whose `http` and `https` origins may call the API, with credentials (the session cookie). A wildcard is refused at startup. |
 | `AUTHENTICATION_SESSIONCOOKIENAME` | `example-cookie-id` | The session cookie's name |
 | `AUTHENTICATION_SESSIONSIGNINGKEY` | a development key | Hex key that signs session cookies; set your own anywhere shared |

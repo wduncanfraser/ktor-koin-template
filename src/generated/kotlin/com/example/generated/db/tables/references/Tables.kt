@@ -5,11 +5,18 @@
 package com.example.generated.db.tables.references
 
 
+import com.example.generated.db.tables.Job
 import com.example.generated.db.tables.SchemaMigrations
 import com.example.generated.db.tables.Todo
 import com.example.generated.db.tables.TodoList
 
 
+
+/**
+ * Background jobs: enqueued in the caller's transaction, run by workers after
+ * commit.
+ */
+val JOB: Job = Job.JOB
 
 /**
  * The table <code>public.schema_migrations</code>.
