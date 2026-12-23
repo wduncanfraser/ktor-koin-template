@@ -46,3 +46,13 @@ fun BadRequestException.toContractViolation(): ProblemDetailsException {
     }
     return contractViolation(errors, cause = this)
 }
+
+/** The code for a JSON Schema keyword the request failed, as the API names it. */
+fun keywordCode(keyword: String): ErrorCode = when (keyword) {
+    "required" -> ErrorCode.FIELD_REQUIRED
+    "type", "nullable", "format", "pattern" -> ErrorCode.INVALID_FORMAT
+    "minLength", "maxLength", "minItems", "maxItems" -> ErrorCode.INVALID_SIZE
+    "minimum", "exclusiveMinimum" -> ErrorCode.VALUE_TOO_SMALL
+    "maximum", "exclusiveMaximum" -> ErrorCode.VALUE_TOO_LARGE
+    else -> ErrorCode.GENERIC_VALIDATION_ERROR
+}
