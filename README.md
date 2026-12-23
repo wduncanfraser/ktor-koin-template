@@ -109,7 +109,7 @@ In `docker compose`, OpenFGA persists to the shared Postgres instance (its own `
 
 ## Observability
 
-Three signals: **metrics** on Micrometer → Prometheus (`/metrics`), **health** on Cohort (`/health`: Postgres answers a query, Valkey, no deadlocked threads), and **distributed tracing** on OpenTelemetry. The service starts while Postgres is down: the pool opens its connections in the background, and `/health` reports unready until Postgres answers. Logs are JSON on stdout, one object per line (logstash-logback-encoder, configured in `logback.xml`). Lines written during a request carry its `request_id` and the active `trace_id`/`span_id`, so a trace leads straight to its logs and back.
+Three signals: **metrics** on Micrometer → Prometheus (`/metrics`), **health** on Cohort (`/health`: Postgres answers a query, Redis answers a PING, OpenFGA answers with the store's model, no deadlocked threads), and **distributed tracing** on OpenTelemetry. The service starts while Postgres, Redis or OpenFGA is down: the pool opens its connections in the background, the Redis connection opens on first use, and the OpenFGA store and model are resolved on first use (and kept); `/health` reports unready until all three answer. Logs are JSON on stdout, one object per line (logstash-logback-encoder, configured in `logback.xml`). Lines written during a request carry its `request_id` and the active `trace_id`/`span_id`, so a trace leads straight to its logs and back.
 
 Tracing is set up in `config/Tracing.kt`. A single `OpenTelemetry` instance is built by the SDK autoconfigure module — so exporter, endpoint, sampler, and service name all come from the standard `OTEL_*` environment variables — and injected via Koin into the instrumentation. Spans are produced for:
 

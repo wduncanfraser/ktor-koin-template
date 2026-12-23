@@ -248,7 +248,7 @@ abstract class IntegrationTestBase(body: IntegrationTestBase.() -> Unit = {}) : 
             session: UserSession = defaultTestSession(),
         ): String {
             val sessionId = UUID.randomUUID().toString()
-            RedisSessionStorage(connection).write(sessionId, Json.encodeToString(session))
+            RedisSessionStorage(lazyOf(connection)).write(sessionId, Json.encodeToString(session))
             return SessionTransportTransformerMessageAuthentication(TEST_SESSION_SIGNING_KEY.hexToByteArray())
                 .transformWrite(sessionId)
         }

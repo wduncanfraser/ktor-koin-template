@@ -1,8 +1,8 @@
 package com.example.config
 
 import com.sksamuel.cohort.Cohort
+import com.example.core.authorization.OpenFgaAuthorizationService
 import com.sksamuel.cohort.HealthCheckRegistry
-import com.sksamuel.cohort.lettuce.RedisHealthCheck
 import com.sksamuel.cohort.logback.LogbackManager
 import com.sksamuel.cohort.micrometer.CohortMetrics
 import com.sksamuel.cohort.threads.ThreadDeadlockHealthCheck
@@ -37,7 +37,8 @@ fun Application.configureMonitoring() {
     val prometheusRegistry by inject<PrometheusMeterRegistry>()
     val pool by inject<ConnectionPool>()
     val dsl by inject<DSLContext>()
-    val redisConnection by inject<StatefulRedisConnection<String, String>>()
+    val redisConnection = inject<StatefulRedisConnection<String, String>>()
+    val openFga by inject<OpenFgaAuthorizationService>()
 
     install(CallId) {
         header(HttpHeaders.XRequestId)
@@ -59,8 +60,9 @@ fun Application.configureMonitoring() {
     val healthChecks = HealthCheckRegistry(Dispatchers.Default) {
         // Not ready until Postgres answers: the service starts while it's down
         register(PostgresHealthCheck(dsl))
-        // Ensure redis is connecting successfully
+        // Nor until Redis and OpenFGA answer: the service starts while they're down too
         register(RedisHealthCheck(redisConnection))
+        register(OpenFgaHealthCheck(openFga))
         // Ensure threads aren't deadlocked
         register(ThreadDeadlockHealthCheck())
     }

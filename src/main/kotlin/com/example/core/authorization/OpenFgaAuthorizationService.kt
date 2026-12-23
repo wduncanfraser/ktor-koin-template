@@ -28,7 +28,8 @@ import io.opentelemetry.api.trace.StatusCode
 import io.opentelemetry.api.trace.Tracer
 import io.opentelemetry.extension.kotlin.asContextElement
 import kotlinx.coroutines.future.await
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
@@ -41,32 +42,31 @@ private const val MAX_TUPLES_PER_WRITE = 100
 /**
  * [AuthorizationService] backed by a real OpenFGA store. [check] evaluates the requested
  * [Permission.relation] (e.g. `can_read`/`can_write`/`can_delete`) as computed by the model in
- * `fga/authorization-model.fga` from the tuples assigned via [writeTuples]/[deleteTuples]. Resolves
- * the store id and latest authorization model once at startup (see `init`) so later calls don't
- * re-resolve them per request.
+ * `fga/authorization-model.fga` from the tuples assigned via [writeTuples]/[deleteTuples].
+ *
+ * The store id and latest authorization model are resolved on first use rather than at startup, so the service
+ * starts while OpenFGA is down or not yet provisioned; `/health` reports it unready until they resolve (see
+ * [ping]). A failed resolution fails that call and is retried by the next one. Once resolved, the store and model
+ * are kept, so requests never re-resolve them: provisioning a new model version takes effect at the next start.
  */
 class OpenFgaAuthorizationService(
     openFgaConfig: OpenFgaConfig,
     private val tracer: Tracer,
 ) : AuthorizationService {
-    private val client: OpenFgaClient
-    private val authorizationModelId: String
+    private val clientConfig = ClientConfiguration().apiUrl(openFgaConfig.apiUrl)
+    private val client = OpenFgaClient(clientConfig)
+    private val model = PinnedModel(openFgaConfig, clientConfig, client)
 
-    init {
-        val clientConfig = ClientConfiguration().apiUrl(openFgaConfig.apiUrl)
-        client = OpenFgaClient(clientConfig)
-        authorizationModelId = runBlocking {
-            // Prefer an explicitly configured store id; store names are not unique, so name-based
-            // resolution (below) is only a dev/test convenience. See OpenFgaConfig.storeId.
-            val storeId = openFgaConfig.storeId?.takeIf { it.isNotBlank() }
-                ?: client.listStores().await().stores.firstOrNull { it.name == openFgaConfig.storeName }?.id
-                ?: error("OpenFGA store '${openFgaConfig.storeName}' not found — run provision before starting the app")
-            clientConfig.storeId(storeId)
-            val model = client.readLatestAuthorizationModel().await().authorizationModel
-            model?.id ?: error(
-                "OpenFGA store '${openFgaConfig.storeName}' has no authorization model — run provision first",
-            )
-        }
+    /** The pinned authorization model's id, resolving it (and the store) first if this is the first use. */
+    private suspend fun authorizationModelId(): String = model.id()
+
+    /**
+     * Throws unless OpenFGA answers with the store and model resolved: what the `openfga` health check runs. It
+     * resolves them if they aren't yet.
+     */
+    suspend fun ping() {
+        authorizationModelId()
+        client.readLatestAuthorizationModel().await()
     }
 
     override suspend fun check(
@@ -110,7 +110,7 @@ class OpenFgaAuthorizationService(
             .user("user:$userId")
             .relation(permission.relation)
             ._object(resource.toFgaObject())
-        val options = ClientCheckOptions().authorizationModelId(authorizationModelId)
+        val options = ClientCheckOptions().authorizationModelId(authorizationModelId())
         return client.check(request, options).await().allowed == true
     }
 
@@ -133,7 +133,7 @@ class OpenFgaAuthorizationService(
             .user("user:$userId")
             .relation(permission.relation)
             .type(resourceType.toFgaType())
-        val options = ClientListObjectsOptions().authorizationModelId(authorizationModelId)
+        val options = ClientListObjectsOptions().authorizationModelId(authorizationModelId())
         try {
             val objects = client.listObjects(request, options).await().objects
             Ok(objects.map { UUID.fromString(it.substringAfter(':')) })
@@ -154,7 +154,7 @@ class OpenFgaAuthorizationService(
     ): Result<Unit, AuthorizationError> = traceOperation("openfga.writeTuples") {
         val keys = tuples.map { it.toClientTupleKey() }
         val request = ClientWriteRequest().writes(keys)
-        val options = ClientWriteOptions().authorizationModelId(authorizationModelId)
+        val options = ClientWriteOptions().authorizationModelId(authorizationModelId())
         try {
             client.write(request, options).await()
             Ok(Unit)
@@ -175,7 +175,7 @@ class OpenFgaAuthorizationService(
     ): Result<Unit, AuthorizationError> = traceOperation("openfga.deleteTuples") {
         val keys = tuples.map { it.toClientTupleKeyWithoutCondition() }
         val request = ClientWriteRequest().deletes(keys)
-        val options = ClientWriteOptions().authorizationModelId(authorizationModelId)
+        val options = ClientWriteOptions().authorizationModelId(authorizationModelId())
         try {
             client.write(request, options).await()
             Ok(Unit)
@@ -231,6 +231,7 @@ class OpenFgaAuthorizationService(
      * key. Throws the OpenFGA SDK exceptions; [deleteAllTuplesFor] maps them to [AuthorizationError].
      */
     private suspend fun readAllKeys(query: ReadQuery): List<ClientTupleKeyWithoutCondition> {
+        authorizationModelId() // resolves the store the read is addressed to
         val request = ClientReadRequest()._object(query.objectRef)
         query.user?.let { request.user(it) }
         query.relation?.let { request.relation(it) }
@@ -266,7 +267,7 @@ class OpenFgaAuthorizationService(
     private suspend fun deleteKeysChunked(keys: List<ClientTupleKeyWithoutCondition>) {
         if (keys.isEmpty()) return
         val options = ClientWriteOptions()
-            .authorizationModelId(authorizationModelId)
+            .authorizationModelId(authorizationModelId())
             .transactions(false)
             .transactionChunkSize(MAX_TUPLES_PER_WRITE)
             .onMissing(WriteRequestDeletes.OnMissingEnum.IGNORE)
@@ -316,6 +317,34 @@ class OpenFgaAuthorizationService(
         }
     }
 
+}
+
+/**
+ * The store and latest authorization model, resolved once on first use and kept. Resolution sets the store on
+ * [clientConfig], so [client] addresses it from then on. A failed resolution throws and is retried by the next call.
+ */
+private class PinnedModel(
+    private val config: OpenFgaConfig,
+    private val clientConfig: ClientConfiguration,
+    private val client: OpenFgaClient,
+) {
+    private val resolution = Mutex()
+
+    @Volatile
+    private var resolved: String? = null
+
+    suspend fun id(): String = resolved ?: resolution.withLock { resolved ?: resolve().also { resolved = it } }
+
+    private suspend fun resolve(): String {
+        // Prefer an explicitly configured store id; store names are not unique, so name-based
+        // resolution (below) is only a dev/test convenience. See OpenFgaConfig.storeId.
+        val storeId = config.storeId?.takeIf { it.isNotBlank() }
+            ?: client.listStores().await().stores.firstOrNull { it.name == config.storeName }?.id
+            ?: error("OpenFGA store '${config.storeName}' not found — run provisioning")
+        clientConfig.storeId(storeId)
+        return client.readLatestAuthorizationModel().await().authorizationModel?.id
+            ?: error("OpenFGA store '${config.storeName}' has no authorization model — run provisioning")
+    }
 }
 
 /** Some chunks of a non-transactional OpenFGA delete failed; [cause] is the first chunk's error. */
