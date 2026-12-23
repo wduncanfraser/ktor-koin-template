@@ -192,7 +192,9 @@ class TodoControllerIntegrationTest : IntegrationTestBase({
                 listOf("pageSize" to "0", "pageSize" to "101", "page" to "0").forEach { (name, value) ->
                     val response = client.get(url) { parameter(name, value) }
                     response.status shouldBe HttpStatusCode.BadRequest
-                    response.body<ProblemDetailsContract>().type shouldBe "https://example.com/errors/bad-request"
+                    val problem = response.body<ProblemDetailsContract>()
+                    problem.type shouldBe "https://example.com/errors/bad-request"
+                    problem.errors?.single()?.parameter shouldBe name
                 }
             }
         }

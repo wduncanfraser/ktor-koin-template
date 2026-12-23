@@ -2,6 +2,10 @@ package com.example.todolist.api
 
 import com.example.IntegrationTestBase
 import com.example.TEST_MAX_BODY_BYTES
+import com.example.core.api.bodyError
+import com.example.core.api.parameterError
+import com.example.core.validation.ErrorCode
+import com.example.generated.api.models.ErrorItemContract
 import com.example.core.api.ProblemDetailsDefaults
 import com.example.core.authorization.AuthorizationResource
 import com.example.core.authorization.AuthorizationService
@@ -26,6 +30,7 @@ import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
 import io.ktor.client.call.*
 import io.ktor.client.request.*
+import io.ktor.client.statement.HttpResponse
 import io.ktor.http.*
 import io.ktor.http.content.ByteArrayContent
 import io.ktor.http.content.OutgoingContent
@@ -81,7 +86,32 @@ class TodoListControllerIntegrationTest : IntegrationTestBase({
             val problem = response.body<ProblemDetailsContract>()
             assertSoftly(problem) {
                 status shouldBe HttpStatusCode.UnprocessableEntity.value
-                errors?.get("name") shouldNotBe null
+                errors shouldBe listOf(
+                    ErrorItemContract(
+                        pointer = "/name",
+                        detail = "Must have at least 1 character.",
+                        code = ErrorCode.INVALID_SIZE.name,
+                    ),
+                )
+            }
+        }
+
+        listOf(
+            """{"description":"no name"}""" to bodyError("/name", ErrorCode.FIELD_REQUIRED),
+            """{"name":5}""" to bodyError("/name", ErrorCode.INVALID_FORMAT),
+            """{"name":null}""" to bodyError("/name", ErrorCode.INVALID_FORMAT),
+            """{"name":""" to bodyError("", ErrorCode.REQUEST_DESERIALIZATION_ERROR),
+            """[]""" to bodyError("", ErrorCode.REQUEST_DESERIALIZATION_ERROR),
+        ).forEach { (body, error) ->
+            test("returns 400 naming the field for $body") {
+                val client = createAuthenticatedTestClient()
+
+                val response = client.post(todoListsUrl()) {
+                    contentType(ContentType.Application.Json)
+                    setBody(body)
+                }
+
+                response.shouldBeContractViolation(error)
             }
         }
 
@@ -207,14 +237,18 @@ class TodoListControllerIntegrationTest : IntegrationTestBase({
             }
         }
 
-        listOf("pageSize" to "0", "pageSize" to "101", "page" to "0").forEach { (name, value) ->
-            test("returns 400 for $name=$value") {
+        listOf(
+            Triple("pageSize", "0", ErrorCode.VALUE_TOO_SMALL),
+            Triple("pageSize", "101", ErrorCode.VALUE_TOO_LARGE),
+            Triple("page", "0", ErrorCode.VALUE_TOO_SMALL),
+            Triple("pageSize", "abc", ErrorCode.INVALID_FORMAT),
+        ).forEach { (name, value, code) ->
+            test("returns 400 naming $name for $name=$value") {
                 val client = createAuthenticatedTestClient()
 
                 val response = client.get(todoListsUrl()) { parameter(name, value) }
 
-                response.status shouldBe HttpStatusCode.BadRequest
-                response.body<ProblemDetailsContract>().type shouldBe "https://example.com/errors/bad-request"
+                response.shouldBeContractViolation(parameterError(name, code))
             }
         }
     }
@@ -322,7 +356,13 @@ class TodoListControllerIntegrationTest : IntegrationTestBase({
             val problem = response.body<ProblemDetailsContract>()
             assertSoftly(problem) {
                 status shouldBe HttpStatusCode.UnprocessableEntity.value
-                errors?.get("name") shouldNotBe null
+                errors shouldBe listOf(
+                    ErrorItemContract(
+                        pointer = "/name",
+                        detail = "Must have at least 1 character.",
+                        code = ErrorCode.INVALID_SIZE.name,
+                    ),
+                )
             }
         }
 
@@ -888,5 +928,15 @@ class TodoListControllerIntegrationTest : IntegrationTestBase({
         fun todoListUrl(id: Any) = "$BASE_URL/$id"
         fun todoUrl(listId: Any) = "$BASE_URL/$listId/todos"
         fun todoItemUrl(listId: Any, todoId: Any) = "$BASE_URL/$listId/todos/$todoId"
+    }
+}
+
+private suspend fun HttpResponse.shouldBeContractViolation(error: ErrorItemContract) {
+    status shouldBe HttpStatusCode.BadRequest
+    val problem = body<ProblemDetailsContract>()
+    assertSoftly(problem) {
+        type shouldBe ProblemDetailsDefaults.BadRequest.TYPE
+        detail shouldBe ProblemDetailsDefaults.BadRequest.CONTRACT_VIOLATION
+        errors shouldBe listOf(error)
     }
 }

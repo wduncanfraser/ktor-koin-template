@@ -3,6 +3,7 @@ package com.example.config
 import com.example.authn.OAuthProcessingException
 import com.example.authn.OAuthProviderUnavailableException
 import com.example.core.api.ProblemDetailsDefaults
+import com.example.core.api.toContractViolation
 import com.example.core.api.exceptions.ProblemDetailsException
 import com.example.generated.api.models.ProblemDetailsContract
 import io.github.oshai.kotlinlogging.KotlinLogging
@@ -51,6 +52,19 @@ private suspend fun ApplicationCall.respondProblem(status: HttpStatusCode, type:
         ),
     )
 
+private suspend fun ApplicationCall.respondProblem(problem: ProblemDetailsException) =
+    respondProblem(
+        problem.statusCode,
+        ProblemDetailsContract(
+            type = problem.type,
+            title = problem.statusCode.description,
+            status = problem.statusCode.value,
+            detail = problem.message,
+            instance = problemInstance(),
+            errors = problem.errors,
+        ),
+    )
+
 /** Ktor wraps a body cut off at the limit while it's read in a [BadRequestException]. */
 private fun Throwable.isPayloadTooLarge() = generateSequence(this) { it.cause }.any { it is PayloadTooLargeException }
 
@@ -69,14 +83,11 @@ fun StatusPagesConfig.configureStatusPages() {
                 )
             }
 
+            // The request couldn't be read: the library's message names generated classes, so only the field is
+            // returned.
             cause is BadRequestException -> {
                 logger.debug(cause) { "Bad request at uri ${call.request.uri}" }
-                val rootCause = cause.cause ?: cause
-                call.respondProblem(
-                    HttpStatusCode.BadRequest,
-                    ProblemDetailsDefaults.BadRequest.TYPE,
-                    rootCause.localizedMessage,
-                )
+                call.respondProblem(cause.toContractViolation())
             }
 
             // No converter accepts the request's Content-Type (missing, or not application/json).
@@ -109,17 +120,7 @@ fun StatusPagesConfig.configureStatusPages() {
 
             cause is ProblemDetailsException -> {
                 logger.debug(cause.cause) { "Problem details in exception" }
-                call.respondProblem(
-                    cause.statusCode,
-                    ProblemDetailsContract(
-                        type = cause.type,
-                        title = cause.statusCode.description,
-                        status = cause.statusCode.value,
-                        detail = cause.message,
-                        instance = call.problemInstance(),
-                        errors = cause.errors,
-                    ),
-                )
+                call.respondProblem(cause)
             }
 
             else -> {

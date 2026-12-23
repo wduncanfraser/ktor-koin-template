@@ -2,6 +2,7 @@ package com.example.todolist.api
 
 import com.example.core.api.PageParameters
 import com.example.core.api.ProblemDetailsDefaults
+import com.example.core.api.toErrorItems
 import com.example.core.api.exceptions.ProblemDetailsException
 import com.example.core.api.extensions.requirePrincipal
 import com.example.core.api.extensions.toForbiddenMessage
@@ -180,9 +181,7 @@ class TodoListController(
                 statusCode = HttpStatusCode.UnprocessableEntity,
                 message = ProblemDetailsDefaults.ValidationFailed.MESSAGE,
                 cause = null,
-                errors = error.errors
-                    .groupBy { it.path.trimStart('.') }
-                    .mapValues { (_, errs) -> errs.map { it.message } },
+                errors = error.errors.toErrorItems(),
             )
 
             is TodoListServiceError.Forbidden -> ProblemDetailsException(
