@@ -5,9 +5,11 @@
 package com.example.generated.db.keys
 
 
+import com.example.generated.db.tables.Job
 import com.example.generated.db.tables.SchemaMigrations
 import com.example.generated.db.tables.Todo
 import com.example.generated.db.tables.TodoList
+import com.example.generated.db.tables.records.JobRecord
 import com.example.generated.db.tables.records.SchemaMigrationsRecord
 import com.example.generated.db.tables.records.TodoListRecord
 import com.example.generated.db.tables.records.TodoRecord
@@ -24,6 +26,8 @@ import org.jooq.impl.QOM.ForeignKeyRule
 // UNIQUE and PRIMARY KEY definitions
 // -------------------------------------------------------------------------
 
+val JOB_PKEY: UniqueKey<JobRecord> = Internal.createUniqueKey(Job.JOB, DSL.name("job_pkey"), arrayOf(Job.JOB.ID), true)
+val JOB_UNIQUE_KEY_KEY: UniqueKey<JobRecord> = Internal.createUniqueKey(Job.JOB, DSL.name("job_unique_key_key"), arrayOf(Job.JOB.UNIQUE_KEY), true)
 val SCHEMA_MIGRATIONS_PKEY: UniqueKey<SchemaMigrationsRecord> = Internal.createUniqueKey(SchemaMigrations.SCHEMA_MIGRATIONS, DSL.name("schema_migrations_pkey"), arrayOf(SchemaMigrations.SCHEMA_MIGRATIONS.VERSION), true)
 val TODO_PKEY: UniqueKey<TodoRecord> = Internal.createUniqueKey(Todo.TODO, DSL.name("todo_pkey"), arrayOf(Todo.TODO.ID), true)
 val TODO_LIST_PKEY: UniqueKey<TodoListRecord> = Internal.createUniqueKey(TodoList.TODO_LIST, DSL.name("todo_list_pkey"), arrayOf(TodoList.TODO_LIST.ID), true)

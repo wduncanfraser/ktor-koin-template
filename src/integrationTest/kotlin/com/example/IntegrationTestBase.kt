@@ -8,6 +8,9 @@ import com.example.config.DatabaseConfig
 import com.example.config.OAuthConfig
 import com.example.config.OpenFgaConfig
 import com.example.config.RedisConfig
+import com.example.core.jobs.JobKind
+import com.example.core.jobs.JobWorker
+import com.example.generated.db.tables.references.JOB
 import dev.openfga.sdk.api.client.OpenFgaClient
 import dev.openfga.sdk.api.client.model.ClientReadRequest
 import dev.openfga.sdk.api.configuration.ClientConfiguration
@@ -28,7 +31,9 @@ import io.ktor.server.testing.*
 import io.lettuce.core.api.StatefulRedisConnection
 import io.opentelemetry.api.OpenTelemetry
 import kotlinx.coroutines.future.await
+import kotlinx.coroutines.reactive.awaitSingle
 import kotlinx.serialization.json.Json
+import org.jooq.DSLContext
 import org.koin.ktor.ext.get
 import org.testcontainers.containers.GenericContainer
 import org.testcontainers.containers.Network
@@ -120,6 +125,16 @@ abstract class IntegrationTestBase(body: IntegrationTestBase.() -> Unit = {}) : 
         }
     }
 
+    /**
+     * Runs the jobs that are due, as a worker would (the test app runs none of its own); returns how many. These
+     * include the recurring ones, which the first run registers.
+     */
+    suspend fun runDueJobs(): Int = testApp.application.get<JobWorker>().runDue(MAX_JOBS_PER_RUN)
+
+    /** How many jobs of [kind] exist, due or not. */
+    suspend fun jobCount(kind: JobKind): Int = testApp.application.get<DSLContext>()
+        .selectCount().from(JOB).where(JOB.KIND.eq(kind.name)).awaitSingle().value1()
+
     /** Every stored tuple where [objectRef] (e.g. `"todo_list:<id>"`) is the object, as `"user|relation|object"`. */
     suspend fun fgaTuplesWithObject(objectRef: String): List<String> =
         readFga(ClientReadRequest()._object(objectRef))
@@ -154,8 +169,9 @@ abstract class IntegrationTestBase(body: IntegrationTestBase.() -> Unit = {}) : 
     private var fgaClient: OpenFgaClient? = null
 
     companion object {
-        private val DATABASE_TABLES = listOf("todo", "todo_list")
+        private val DATABASE_TABLES = listOf("todo", "todo_list", "job")
         private const val REDIS_PORT = 6379
+        private const val MAX_JOBS_PER_RUN = 100
         private const val OPENFGA_PORT = 8080
 
         // Same images as compose.yaml. Dependabot updates compose.yaml but can't see these strings;
