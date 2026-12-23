@@ -9,7 +9,13 @@ import io.konform.validation.ValidationResult
 
 fun <T> ValidationResult<T>.toResult(): Result<T, ValidationErrors> = when (this) {
     is Valid -> Ok(value)
-    is Invalid -> Err(errors.map { FieldValidationError(it.dataPath, it.message) })
+    // Every rule sets its ErrorCode as the constraint's userContext.
+    is Invalid -> Err(
+        errors.map {
+            val code = it.userContext as? ErrorCode ?: ErrorCode.GENERIC_VALIDATION_ERROR
+            FieldValidationError(it.dataPath, it.message, code)
+        },
+    )
 }
 
 fun ValidationErrors.format(): String = joinToString("; ") { "${it.path}: ${it.message}" }
