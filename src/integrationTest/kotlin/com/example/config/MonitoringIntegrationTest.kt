@@ -19,7 +19,7 @@ class MonitoringIntegrationTest : IntegrationTestBase({
         // 503 if checks haven't completed yet. Either status confirms the
         // endpoint is wired up; validate registered checks appear in the body.
         assertSoftly(body) {
-            shouldContain("r2dbc_connections")
+            shouldContain("postgres")
             shouldContain("redis")
             shouldContain("thread_deadlocks")
         }
