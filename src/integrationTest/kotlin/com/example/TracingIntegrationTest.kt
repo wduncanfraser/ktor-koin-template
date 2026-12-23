@@ -8,6 +8,8 @@ import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
+import io.ktor.client.request.get
+import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
@@ -82,6 +84,24 @@ class TracingIntegrationTest : IntegrationTestBase() {
                     span.descendsFrom(server.spanId, byId) shouldBe true
                 }
             }
+        }
+
+        test("a request continues the caller's trace from its traceparent header") {
+            val client = createAuthenticatedTestClient()
+            spanExporter.reset()
+            val traceId = "4bf92f3577b34da6a3ce929d0e0e4736"
+            val parentSpanId = "00f067aa0ba902b7"
+
+            client.get("/api/v1/todo-lists") {
+                header("traceparent", "00-$traceId-$parentSpanId-01")
+            }.status shouldBe HttpStatusCode.OK
+
+            eventually(2.seconds) {
+                spanExporter.finishedSpanItems.count { it.kind == SpanKind.SERVER } shouldBe 1
+            }
+            val server = spanExporter.finishedSpanItems.single { it.kind == SpanKind.SERVER }
+            server.traceId shouldBe traceId
+            server.parentSpanId shouldBe parentSpanId
         }
 
         test("two separate requests get two separate traces (no cross-request context leak)") {

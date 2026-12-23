@@ -142,6 +142,8 @@ testing {
                 implementation.bundle(libs.bundles.kotest)
                 implementation.bundle(libs.bundles.testcontainers)
                 implementation(libs.ktor.server.test.host)
+                // Stands in for Discord's OAuth endpoints (see DiscordStandIn.kt)
+                implementation(libs.ktor.client.mock)
                 // In-memory span exporter for asserting trace nesting (see TracingIntegrationTest)
                 implementation(libs.opentelemetry.sdk.testing)
                 // JDBC driver needed for test table truncation in beforeEach
