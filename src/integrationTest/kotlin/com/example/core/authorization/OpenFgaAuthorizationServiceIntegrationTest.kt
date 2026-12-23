@@ -71,7 +71,7 @@ class OpenFgaAuthorizationServiceIntegrationTest : IntegrationTestBase({
                 OpenFgaConfig(apiUrl = apiUrl, storeName = "todo", storeId = storeId),
                 OpenTelemetry.noop().getTracer("test"),
             )
-            val result = authorizationService.deleteAllTuplesFor(AuthorizationResource.TodoList(listId))
+            val result = authorizationService.deleteAllTuplesFor(AuthorizationResourceType.TodoList, listId)
 
             result.getError().shouldBeInstanceOf<AuthorizationError.WriteFailed>()
             // Phase 2 (direct relations) must not run after phase 1 failed.

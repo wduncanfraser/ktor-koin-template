@@ -4,6 +4,7 @@
 package com.example.generated.db
 
 
+import com.example.generated.db.tables.Job
 import com.example.generated.db.tables.SchemaMigrations
 import com.example.generated.db.tables.Todo
 import com.example.generated.db.tables.TodoList
@@ -30,6 +31,12 @@ open class Public : SchemaImpl(DSL.name("public"), DefaultCatalog.DEFAULT_CATALO
     }
 
     /**
+     * Background jobs: enqueued in the caller's transaction, run by workers
+     * after commit.
+     */
+    val JOB: Job get() = Job.JOB
+
+    /**
      * The table <code>public.schema_migrations</code>.
      */
     val SCHEMA_MIGRATIONS: SchemaMigrations get() = SchemaMigrations.SCHEMA_MIGRATIONS
@@ -48,6 +55,7 @@ open class Public : SchemaImpl(DSL.name("public"), DefaultCatalog.DEFAULT_CATALO
     override fun getCatalog(): Catalog = DefaultCatalog.DEFAULT_CATALOG
 
     override fun getTables(): List<Table<*>> = listOf(
+        Job.JOB,
         SchemaMigrations.SCHEMA_MIGRATIONS,
         Todo.TODO,
         TodoList.TODO_LIST

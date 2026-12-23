@@ -4,6 +4,7 @@ import com.example.IntegrationTestBase
 import com.example.core.authorization.AuthorizationError
 import com.example.core.authorization.AuthorizationService
 import com.example.core.authorization.AuthorizationTuple
+import com.example.core.jobs.JobQueue
 import com.example.generated.db.tables.references.TODO_LIST
 import com.example.todolist.domain.TodoListForCreate
 import com.example.todolist.repository.TodoListRepository
@@ -29,6 +30,7 @@ class TodoListServiceIntegrationTest : IntegrationTestBase({
             ctx,
             application.get<TodoListRepository>(),
             FailingWrites(application.get<AuthorizationService>()),
+            application.get<JobQueue>(),
         )
 
         val error = service.createTodoList("test-user-id", TodoListForCreate(name = "Orphan", description = null))

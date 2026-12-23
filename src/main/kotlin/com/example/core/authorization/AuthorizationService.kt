@@ -42,23 +42,25 @@ interface AuthorizationService {
     ): Result<List<UUID>, AuthorizationError>
 
     /**
-     * Deletes every relationship tuple in which [resource] participates — both relations assigned
-     * directly on it (e.g. owner/editor/viewer) and structural links from other resources that
-     * point to it (e.g. a child's parent link). Call when a resource is destroyed so no tuples are
+     * Deletes every relationship tuple in which the resource of [type] with [id] participates — both
+     * relations assigned directly on it (e.g. owner/editor/viewer) and structural links from other
+     * resources that point to it (e.g. a child's parent link). It takes a type and id rather than an
+     * [AuthorizationResource], since that's all a deletion needs. Call when a resource is destroyed so no tuples are
      * orphaned. Idempotent: deleting a tuple that no longer exists is not an error.
      *
      * Ordering guarantee: structural links pointing *at* the resource are removed before the
      * relations held *directly on* the resource. So if the deletion fails partway, the resource's
-     * own access grants (which include whatever grants the caller the permission to delete it) are
-     * the last to go — a caller is never left unable to retry because it deleted its own delete
-     * permission early.
+     * own access grants are the last to go.
+     *
+     * Services don't call this in a request: they enqueue a [DeleteTuplesJobHandler] with the row delete, which
+     * calls it after commit and retries it until it succeeds.
      *
      * Whether the operation is atomic is implementation-defined; see the concrete
      * [AuthorizationService] for its guarantees.
      *
      * Returns [AuthorizationError.WriteFailed] if the deletion could not be completed.
      */
-    suspend fun deleteAllTuplesFor(resource: AuthorizationResource): Result<Unit, AuthorizationError>
+    suspend fun deleteAllTuplesFor(type: AuthorizationResourceType, id: UUID): Result<Unit, AuthorizationError>
 
     /**
      * Writes relationship tuples to the authorization store.
@@ -67,8 +69,8 @@ interface AuthorizationService {
     suspend fun writeTuples(tuples: List<AuthorizationTuple>): Result<Unit, AuthorizationError>
 
     /**
-     * Deletes relationship tuples from the authorization store.
-     * Called on resource deletion to clean up ownership and structural links.
+     * Deletes relationship tuples from the authorization store, e.g. to revoke a share. A destroyed resource's
+     * tuples are deleted by [DeleteTuplesJobHandler] instead, which calls [deleteAllTuplesFor].
      */
     suspend fun deleteTuples(tuples: List<AuthorizationTuple>): Result<Unit, AuthorizationError>
 }
