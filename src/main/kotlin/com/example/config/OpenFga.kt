@@ -1,7 +1,9 @@
 package com.example.config
 
 import com.example.core.authorization.AuthorizationService
+import com.example.core.authorization.DeleteTuplesJobHandler
 import com.example.core.authorization.OpenFgaAuthorizationService
+import com.example.core.jobs.JobHandler
 import com.sksamuel.cohort.HealthCheck
 import com.sksamuel.cohort.HealthCheckResult
 import io.ktor.server.application.Application
@@ -21,6 +23,7 @@ fun Application.openFgaModule(): Module {
 
 fun openFgaModule(config: OpenFgaConfig) = module {
     single { OpenFgaAuthorizationService(config, get()) } bind AuthorizationService::class
+    single { DeleteTuplesJobHandler(get()) } bind JobHandler::class
 }
 
 /**

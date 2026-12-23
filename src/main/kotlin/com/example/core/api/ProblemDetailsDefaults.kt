@@ -40,6 +40,12 @@ object ProblemDetailsDefaults {
         const val MESSAGE = "Request validation failed"
     }
 
+    /** An `Idempotency-Key` sent before with a different request; the item names the header. */
+    object IdempotencyKeyReused {
+        const val TYPE = "https://example.com/errors/idempotency-key-reused"
+        const val MESSAGE = "Idempotency key already used for a different request"
+    }
+
     object BadRequest {
         const val TYPE = "https://example.com/errors/bad-request"
 

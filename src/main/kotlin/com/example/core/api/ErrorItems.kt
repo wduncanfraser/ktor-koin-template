@@ -16,6 +16,7 @@ fun ErrorCode.contractDetail(): String = when (this) {
     ErrorCode.VALUE_TOO_LARGE -> "Is above the maximum."
     ErrorCode.REQUEST_DESERIALIZATION_ERROR -> "Could not be parsed as JSON."
     ErrorCode.GENERIC_VALIDATION_ERROR -> "Is invalid."
+    ErrorCode.IDEMPOTENCY_KEY_REUSED -> "Was already used for a different request."
 }
 
 /** A contract violation in a member of the request body, located by its JSON Pointer (`""` is the whole body). */
@@ -25,6 +26,10 @@ fun bodyError(pointer: String, code: ErrorCode) =
 /** A contract violation in a query or path parameter. */
 fun parameterError(name: String, code: ErrorCode) =
     ErrorItemContract(parameter = name, detail = code.contractDetail(), code = code.name)
+
+/** A contract violation in a request header, or a header the request can't use (such as a reused idempotency key). */
+fun headerError(name: String, code: ErrorCode) =
+    ErrorItemContract(header = name, detail = code.contractDetail(), code = code.name)
 
 /** The error items for failed business rules, with each rule's own message. */
 fun ValidationErrors.toErrorItems(): List<ErrorItemContract> = map {

@@ -1,6 +1,5 @@
 package com.example.config
 
-import com.example.core.authorization.DeleteTuplesJobHandler
 import com.example.core.jobs.JobHandler
 import com.example.core.jobs.JobQueue
 import com.example.core.jobs.JobWorker
@@ -28,7 +27,6 @@ fun jobsModule(config: JobsConfig): Module = module {
     single { config }
     single { JobQueue() }
     single { JobWorker(get(), get(), getAll(), get(), get<PrometheusMeterRegistry>(), get()) }
-    single { DeleteTuplesJobHandler(get()) } bind JobHandler::class
     single {
         PurgeJobHandler(get(), get(), config.retentionDuration) { get<JobWorker>().kinds }
     } bind JobHandler::class

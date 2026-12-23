@@ -5,10 +5,12 @@
 package com.example.generated.db.keys
 
 
+import com.example.generated.db.tables.IdempotencyKey
 import com.example.generated.db.tables.Job
 import com.example.generated.db.tables.SchemaMigrations
 import com.example.generated.db.tables.Todo
 import com.example.generated.db.tables.TodoList
+import com.example.generated.db.tables.records.IdempotencyKeyRecord
 import com.example.generated.db.tables.records.JobRecord
 import com.example.generated.db.tables.records.SchemaMigrationsRecord
 import com.example.generated.db.tables.records.TodoListRecord
@@ -26,6 +28,7 @@ import org.jooq.impl.QOM.ForeignKeyRule
 // UNIQUE and PRIMARY KEY definitions
 // -------------------------------------------------------------------------
 
+val IDEMPOTENCY_KEY_PKEY: UniqueKey<IdempotencyKeyRecord> = Internal.createUniqueKey(IdempotencyKey.IDEMPOTENCY_KEY, DSL.name("idempotency_key_pkey"), arrayOf(IdempotencyKey.IDEMPOTENCY_KEY.USER_ID, IdempotencyKey.IDEMPOTENCY_KEY.KEY), true)
 val JOB_PKEY: UniqueKey<JobRecord> = Internal.createUniqueKey(Job.JOB, DSL.name("job_pkey"), arrayOf(Job.JOB.ID), true)
 val JOB_UNIQUE_KEY_KEY: UniqueKey<JobRecord> = Internal.createUniqueKey(Job.JOB, DSL.name("job_unique_key_key"), arrayOf(Job.JOB.UNIQUE_KEY), true)
 val SCHEMA_MIGRATIONS_PKEY: UniqueKey<SchemaMigrationsRecord> = Internal.createUniqueKey(SchemaMigrations.SCHEMA_MIGRATIONS, DSL.name("schema_migrations_pkey"), arrayOf(SchemaMigrations.SCHEMA_MIGRATIONS.VERSION), true)

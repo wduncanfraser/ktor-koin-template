@@ -20,6 +20,7 @@ fun Application.configureKoin() {
             redisModule(),
             openFgaModule(),
             jobsModule(),
+            idempotencyModule(),
             todoModule,
             todoListModule,
         )
