@@ -12,6 +12,7 @@ import io.ktor.server.application.*
 import io.ktor.server.auth.*
 import io.ktor.server.config.property
 import io.ktor.server.plugins.bodylimit.RequestBodyLimit
+import io.ktor.server.plugins.doublereceive.DoubleReceive
 import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
@@ -31,6 +32,8 @@ fun Route.apiRoutes(maxBodyBytes: Long) {
     authenticate("auth-session") {
         route(API_BASE_PATH) {
             install(RequestBodyLimit) { bodyLimit { maxBodyBytes } }
+            install(DoubleReceive)
+            install(ContractValidation) { basePath = API_BASE_PATH }
 
             todosRoutes(todoController)
             todoListsRoutes(todoListController)
