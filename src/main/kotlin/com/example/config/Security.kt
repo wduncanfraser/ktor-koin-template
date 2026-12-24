@@ -129,9 +129,11 @@ fun Application.configureSecurity(authConfig: AuthenticationConfig) {
             }
         }
 
-        get("/logout") {
+        // A POST, so another site can't sign the user out: SameSite=Lax sends the cookie on a cross-site GET
+        // navigation, not on a POST. A frontend calls it with fetch and routes the user itself.
+        post("/logout") {
             call.sessions.clear<UserSession>()
-            call.respondRedirect("/login")
+            call.respond(HttpStatusCode.NoContent)
         }
     }
 }
