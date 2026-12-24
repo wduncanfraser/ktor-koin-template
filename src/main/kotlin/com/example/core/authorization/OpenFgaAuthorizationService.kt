@@ -45,7 +45,7 @@ private const val MAX_TUPLES_PER_WRITE = 100
  * `fga/authorization-model.fga` from the tuples assigned via [writeTuples]/[deleteTuples].
  *
  * The store id and latest authorization model are resolved on first use rather than at startup, so the service
- * starts while OpenFGA is down or not yet provisioned; `/health` reports it unready until they resolve (see
+ * starts while OpenFGA is down or not yet provisioned; `/health/ready` reports it unready until they resolve (see
  * [ping]). A failed resolution fails that call and is retried by the next one. Once resolved, the store and model
  * are kept, so requests never re-resolve them: provisioning a new model version takes effect at the next start.
  */
