@@ -121,6 +121,12 @@ open class Todo(
      */
     val TODO_LIST_ID: TableField<TodoRecord, UUID?> = createField(DSL.name("todo_list_id"), SQLDataType.UUID.nullable(false), this, "The id of the todo list this item belongs to.")
 
+    /**
+     * The column <code>public.todo.version</code>. Incremented by every update;
+     * the API's ETag, for optimistic concurrency.
+     */
+    val VERSION: TableField<TodoRecord, Long?> = createField(DSL.name("version"), SQLDataType.BIGINT.nullable(false).defaultValue(DSL.field(DSL.raw("1"), SQLDataType.BIGINT)), this, "Incremented by every update; the API's ETag, for optimistic concurrency.")
+
     private constructor(alias: Name, aliased: Table<TodoRecord>?): this(alias, null, null, null, aliased, null, null)
     private constructor(alias: Name, aliased: Table<TodoRecord>?, parameters: Array<Field<*>?>?): this(alias, null, null, null, aliased, parameters, null)
     private constructor(alias: Name, aliased: Table<TodoRecord>?, where: Condition?): this(alias, null, null, null, aliased, null, where)

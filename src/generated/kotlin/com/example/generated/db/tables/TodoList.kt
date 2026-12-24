@@ -113,6 +113,12 @@ open class TodoList(
      */
     val UPDATED_AT: TableField<TodoListRecord, Instant?> = createField(DSL.name("updated_at"), SQLDataType.INSTANT.nullable(false).defaultValue(DSL.field(DSL.raw("CURRENT_TIMESTAMP"), SQLDataType.INSTANT)), this, "The date / time that this record was last updated.")
 
+    /**
+     * The column <code>public.todo_list.version</code>. Incremented by every
+     * update; the API's ETag, for optimistic concurrency.
+     */
+    val VERSION: TableField<TodoListRecord, Long?> = createField(DSL.name("version"), SQLDataType.BIGINT.nullable(false).defaultValue(DSL.field(DSL.raw("1"), SQLDataType.BIGINT)), this, "Incremented by every update; the API's ETag, for optimistic concurrency.")
+
     private constructor(alias: Name, aliased: Table<TodoListRecord>?): this(alias, null, null, null, aliased, null, null)
     private constructor(alias: Name, aliased: Table<TodoListRecord>?, parameters: Array<Field<*>?>?): this(alias, null, null, null, aliased, parameters, null)
     private constructor(alias: Name, aliased: Table<TodoListRecord>?, where: Condition?): this(alias, null, null, null, aliased, null, where)

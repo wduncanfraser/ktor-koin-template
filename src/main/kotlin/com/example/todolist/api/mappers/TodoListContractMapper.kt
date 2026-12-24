@@ -27,6 +27,7 @@ object TodoListContractMapper {
         createdBy = todoList.createdByUserId,
         createdAt = todoList.createdAt,
         updatedAt = todoList.updatedAt,
+        version = todoList.version,
     )
 
     fun toDomain(contract: CreateTodoListRequestContract) = TodoListForCreate(

@@ -29,6 +29,7 @@ object TodoContractMapper {
         createdBy = todo.createdByUserId,
         createdAt = todo.createdAt,
         updatedAt = todo.updatedAt,
+        version = todo.version,
     )
 
     fun toDomain(contract: CreateTodoRequestContract) = TodoForCreate(contract.name)

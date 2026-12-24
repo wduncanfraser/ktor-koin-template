@@ -16,6 +16,7 @@ object TodoListMapper {
         createdByUserId = checkNotNull(record.createdByUserId) { "todo_list.created_by_user_id is null" },
         createdAt = checkNotNull(record.createdAt) { "todo_list.created_at is null" }.toKotlinInstant(),
         updatedAt = checkNotNull(record.updatedAt) { "todo_list.updated_at is null" }.toKotlinInstant(),
+        version = checkNotNull(record.version) { "todo_list.version is null" },
     )
 
     fun toRecord(todoList: TodoListForSave) = TodoListRecord(

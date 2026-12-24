@@ -133,22 +133,48 @@ class TodoRepository {
             ?.let(TodoMapper::toDomain)
     }.toNotFoundIfNull()
 
-    suspend fun upsert(
+    /**
+     * Inserts a new todo at version 1. An existing id is a
+     * [com.example.core.repository.RepositoryError.RecordConstraintViolation], never an overwrite.
+     */
+    suspend fun insert(
         c: Configuration,
         todo: TodoForSave,
     ): RepositoryResult<Todo> = runWrappingError {
-        val record = TodoMapper.toRecord(todo)
-        val result = c.dsl()
+        c.dsl()
             .insertInto(TODO)
-            .set(record)
-            .onDuplicateKeyUpdate()
-            .set(record)
+            .set(TodoMapper.toRecord(todo))
             .returning()
             .awaitSingle()
-        TodoMapper.toDomain(result)
+            .let(TodoMapper::toDomain)
     }
 
     /**
+     * Persists what the domain saves ([TodoForSave], through the same mapper as [insert]) and increments the version.
+     * Which fields may change is the domain's rule, not this query's. The write is guarded by [version], the version
+     * the caller read under lock, so it can't overwrite a change it didn't see.
+     *
+     * Returns [com.example.core.repository.RepositoryError.RecordNotFound] if the todo is gone or its version is no
+     * longer [version]. See [getById] for the `id` + `todo_list_id` match.
+     */
+    suspend fun update(
+        c: Configuration,
+        todo: TodoForSave,
+        version: Long,
+    ): RepositoryResult<Todo> = runWrappingError {
+        c.dsl()
+            .update(TODO)
+            .set(TodoMapper.toRecord(todo))
+            .set(TODO.VERSION, TODO.VERSION + 1)
+            .where(TODO.ID.eq(todo.id).and(TODO.TODO_LIST_ID.eq(todo.todoListId)).and(TODO.VERSION.eq(version)))
+            .returning()
+            .awaitFirstOrNull()
+            ?.let(TodoMapper::toDomain)
+    }.toNotFoundIfNull()
+
+    /**
+     * With a [version], deletes only if the todo is still at that version.
+     *
      * Returns [com.example.core.repository.RepositoryError.RecordNotFound] if nothing was deleted.
      *
      * See [getById] — the `id` + `todo_list_id` match here is the same security-relevant invariant,
@@ -158,10 +184,12 @@ class TodoRepository {
         c: Configuration,
         todoListId: UUID,
         id: UUID,
+        version: Long? = null,
     ): RepositoryResult<Unit> = runWrappingError {
         c.dsl()
             .deleteFrom(TODO)
             .where(TODO.ID.eq(id).and(TODO.TODO_LIST_ID.eq(todoListId)))
+            .and(version?.let(TODO.VERSION::eq) ?: DSL.noCondition())
             .awaitSingle()
     }.mapExpectingOne()
 

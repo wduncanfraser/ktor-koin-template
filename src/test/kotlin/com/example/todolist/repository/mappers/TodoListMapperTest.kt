@@ -24,6 +24,7 @@ class TodoListMapperTest : FunSpec({
                 createdByUserId = "test-user",
                 createdAt = fixedInstant,
                 updatedAt = fixedInstant,
+                version = 1,
             )
 
             val result = TodoListMapper.toDomain(record)
@@ -35,6 +36,7 @@ class TodoListMapperTest : FunSpec({
                 createdByUserId shouldBe "test-user"
                 createdAt shouldBe fixedInstant.toKotlinInstant()
                 updatedAt shouldBe fixedInstant.toKotlinInstant()
+                version shouldBe 1
             }
         }
 
@@ -46,6 +48,7 @@ class TodoListMapperTest : FunSpec({
                 createdByUserId = "test-user",
                 createdAt = fixedInstant,
                 updatedAt = fixedInstant,
+                version = 1,
             )
 
             val result = TodoListMapper.toDomain(record)
@@ -60,6 +63,7 @@ class TodoListMapperTest : FunSpec({
                 createdByUserId = "test-user",
                 createdAt = null,
                 updatedAt = fixedInstant,
+                version = 1,
             )
 
             shouldThrow<IllegalStateException> {

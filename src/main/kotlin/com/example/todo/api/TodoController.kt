@@ -5,6 +5,7 @@ import com.example.core.api.ProblemDetailsDefaults
 import com.example.core.api.toErrorItems
 import com.example.core.api.exceptions.ProblemDetailsException
 import com.example.core.api.extensions.idempotencyKeyReused
+import com.example.core.api.extensions.preconditionFailed
 import com.example.core.api.extensions.requirePrincipal
 import com.example.core.api.extensions.toForbiddenMessage
 import com.example.core.api.extensions.todoListNotFoundMessage
@@ -66,6 +67,8 @@ class TodoController(
             )
 
             TodoServiceError.IdempotencyKeyReused -> idempotencyKeyReused()
+
+            TodoServiceError.PreconditionFailed -> preconditionFailed()
 
             is TodoServiceError.Forbidden -> ProblemDetailsException(
                 type = ProblemDetailsDefaults.Forbidden.TYPE,

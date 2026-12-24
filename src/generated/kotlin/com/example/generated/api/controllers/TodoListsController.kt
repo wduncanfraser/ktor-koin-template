@@ -77,9 +77,11 @@ public interface TodoListsController {
    *
    * @param updateTodoListRequest The request body for updating a Todo list.
    * @param listId The unique identifier of the Todo list.
+   * @param ifMatch Makes the change conditional on the resource's version (RFC 9110). Send the `ETag` from the response the client last read, or `*` to require only that the resource exists. Comparison is strong, so a weak tag (`W/"3"`) never matches. If no listed tag matches the current version, nothing changes and the response is a 412. Without the header, the change applies whatever the version.
    * @param call Decorated ApplicationCall with additional typed respond methods
    */
   public suspend fun updateTodoList(
+    ifMatch: String?,
     listId: String,
     updateTodoListRequest: UpdateTodoListRequestContract,
     call: TypedApplicationCall<TodoListResponseContract>,
@@ -92,9 +94,14 @@ public interface TodoListsController {
    * Use [respond] to send the response.
    *
    * @param listId The unique identifier of the Todo list.
+   * @param ifMatch Makes the change conditional on the resource's version (RFC 9110). Send the `ETag` from the response the client last read, or `*` to require only that the resource exists. Comparison is strong, so a weak tag (`W/"3"`) never matches. If no listed tag matches the current version, nothing changes and the response is a 412. Without the header, the change applies whatever the version.
    * @param call The Ktor application call
    */
-  public suspend fun deleteTodoList(listId: String, call: ApplicationCall)
+  public suspend fun deleteTodoList(
+    ifMatch: String?,
+    listId: String,
+    call: ApplicationCall,
+  )
 
   public companion object {
     /**
@@ -123,12 +130,14 @@ public interface TodoListsController {
       }
       put("/todo-lists/{list-id}") {
         val listId = call.parameters.getTypedOrFail<kotlin.String>("list-id")
+        val ifMatch = call.request.headers["If-Match"]
         val updateTodoListRequest = call.receive<UpdateTodoListRequestContract>()
-        controller.updateTodoList(listId, updateTodoListRequest, TypedApplicationCall(call))
+        controller.updateTodoList(ifMatch, listId, updateTodoListRequest, TypedApplicationCall(call))
       }
       delete("/todo-lists/{list-id}") {
         val listId = call.parameters.getTypedOrFail<kotlin.String>("list-id")
-        controller.deleteTodoList(listId, call)
+        val ifMatch = call.request.headers["If-Match"]
+        controller.deleteTodoList(ifMatch, listId, call)
       }
     }
 

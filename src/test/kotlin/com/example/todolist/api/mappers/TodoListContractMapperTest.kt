@@ -25,6 +25,7 @@ class TodoListContractMapperTest : FunSpec({
                 createdByUserId = "test-user",
                 createdAt = fixedInstant,
                 updatedAt = fixedInstant,
+                version = 1,
             )
 
             val result = TodoListContractMapper.toContract(todoList)
@@ -36,6 +37,7 @@ class TodoListContractMapperTest : FunSpec({
                 createdBy shouldBe "test-user"
                 createdAt shouldBe fixedInstant
                 updatedAt shouldBe fixedInstant
+                version shouldBe 1
             }
         }
 
@@ -47,6 +49,7 @@ class TodoListContractMapperTest : FunSpec({
                 createdByUserId = "test-user",
                 createdAt = fixedInstant,
                 updatedAt = fixedInstant,
+                version = 1,
             )
 
             val result = TodoListContractMapper.toContract(todoList)
@@ -62,6 +65,7 @@ class TodoListContractMapperTest : FunSpec({
                 createdByUserId = "test-user",
                 createdAt = fixedInstant,
                 updatedAt = fixedInstant,
+                version = 1,
             )
             val list2 = TodoList(
                 id = UUID.randomUUID(),
@@ -70,6 +74,7 @@ class TodoListContractMapperTest : FunSpec({
                 createdByUserId = "test-user",
                 createdAt = fixedInstant,
                 updatedAt = fixedInstant,
+                version = 1,
             )
             val page = Page(
                 data = listOf(list1, list2),

@@ -36,15 +36,30 @@ suspend inline fun <T, reified C : Any> TypedApplicationCall<C>.idempotentCreate
 
 /**
  * Responds to a create: a 201 of [toContract] of what was created, or, for a request with an idempotency key, the
- * response stored for it, so the first response and every replay are the same bytes.
+ * response stored for it, so the first response and every replay are the same bytes. The `ETag` is that of the
+ * body's [version].
  */
 suspend inline fun <T, reified C : Any> TypedApplicationCall<C>.respondCreated(
     outcome: Idempotent<T>,
     toContract: (T) -> C,
+    version: (C) -> Long,
 ) = when (outcome) {
-    is Idempotent.Replayed -> respondStored(outcome.response)
-    is Idempotent.Created -> outcome.response?.let { respondStored(it) }
-        ?: respondTyped(HttpStatusCode.Created, toContract(outcome.value))
+    is Idempotent.Replayed -> respondStored(outcome.response, version)
+    is Idempotent.Created -> outcome.response?.let { respondStored(it, version) } ?: run {
+        val contract = toContract(outcome.value)
+        setETag(version(contract))
+        respondTyped(HttpStatusCode.Created, contract)
+    }
+}
+
+/**
+ * Sends a stored create response with the `ETag` of its body's [version]. A replayed tag may be stale by now; a
+ * change that sends it gets a 412. A body without a version, stored before resources had one, gets no `ETag`.
+ */
+suspend inline fun <reified C : Any> ApplicationCall.respondStored(response: StoredResponse, version: (C) -> Long) {
+    runCatching { ApiJson.decodeFromString(serializer<C>(), response.body) }.getOrNull()
+        ?.let { setETag(version(it)) }
+    respondStored(response)
 }
 
 /** The 422 for an `Idempotency-Key` used before with a different request. */
