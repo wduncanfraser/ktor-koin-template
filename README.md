@@ -36,7 +36,7 @@ An opinionated Ktor template for async Kotlin web services. Encodes an API-first
 
 **Observability**
 
-- Cohort — health checks (`/health`)
+- Cohort — health checks (`/health/live`, `/health/ready`)
 - Micrometer + Prometheus (`/metrics`)
 - OpenTelemetry — distributed tracing (OTLP)
 - Logback + kotlin-logging, JSON output (logstash-logback-encoder)
@@ -158,7 +158,9 @@ A service makes a create idempotent by running it through `Idempotency.run` insi
 
 ## Observability
 
-Three signals: **metrics** on Micrometer → Prometheus (`/metrics`), **health** on Cohort (`/health`: Postgres answers a query, Redis answers a PING, OpenFGA answers with the store's model, no deadlocked threads), and **distributed tracing** on OpenTelemetry. The service starts while Postgres, Redis or OpenFGA is down: the pool opens its connections in the background, the Redis connection opens on first use, and the OpenFGA store and model are resolved on first use (and kept); `/health` reports unready until all three answer. Logs are JSON on stdout, one object per line (logstash-logback-encoder, configured in `logback.xml`). Lines written during a request carry its `request_id` and the active `trace_id`/`span_id`, so a trace leads straight to its logs and back.
+Three signals: **metrics** on Micrometer → Prometheus (`/metrics`), **health** on Cohort (`/health/live`: no deadlocked threads; `/health/ready`: Postgres answers a query, Redis answers a PING, OpenFGA answers with the store's model), and **distributed tracing** on OpenTelemetry. The service starts while Postgres, Redis or OpenFGA is down: the pool opens its connections in the background, the Redis connection opens on first use, and the OpenFGA store and model are resolved on first use (and kept); `/health/ready` reports unready until all three answer. Logs are JSON on stdout, one object per line (logstash-logback-encoder, configured in `logback.xml`). Lines written during a request carry its `request_id` and the active `trace_id`/`span_id`, so a trace leads straight to its logs and back.
+
+On Kubernetes, point the `livenessProbe` at `/health/live` and the `readinessProbe` (and a `startupProbe`, if you use one) at `/health/ready`. Liveness checks only the process, so a Postgres, Redis or OpenFGA outage takes replicas out of the load balancer instead of restarting them, which wouldn't bring the dependency back. Database waits are bounded too (`DATABASE_ACQUIRETIMEOUT`, `DATABASE_STATEMENTTIMEOUT` in [Configuration](#configuration)), so requests fail fast while Postgres is down rather than queueing. A statement that's long by design, such as a backfill run as a job, raises its own limit inside its transaction (`SET LOCAL statement_timeout = '10min'`) instead of loosening the default for every request.
 
 Tracing is set up in `config/Tracing.kt`. A single `OpenTelemetry` instance is built by the SDK autoconfigure module — so exporter, endpoint, sampler, and service name all come from the standard `OTEL_*` environment variables — and injected via Koin into the instrumentation. Spans are produced for:
 
@@ -267,6 +269,8 @@ Settings come from environment variables (read by `src/main/resources/applicatio
 | `DATABASE_URL` | `r2dbc:postgresql://localhost:5432/todo` | R2DBC URL, without credentials |
 | `DATABASE_USER` / `DATABASE_PASSWORD` | `todo` / `todo` | Database role and password |
 | `DATABASE_POOLSIZE` | `10` | Pool connections (fixed size) |
+| `DATABASE_ACQUIRETIMEOUT` | `5s` | The longest a request or job waits for a pool connection; past it the call fails (a request gets a 500, and the cause is logged) |
+| `DATABASE_STATEMENTTIMEOUT` | `30s` | Postgres `statement_timeout` on every pooled connection: a statement that runs longer is cancelled, failing the call the same way |
 | `REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD` | `localhost` / `6379` / `valkey` | Valkey, for sessions |
 | `OPENFGA_APIURL` | `http://localhost:8081` | OpenFGA's API |
 | `OPENFGA_STORENAME` / `OPENFGA_STOREID` | `todo` / unset | The store; set the id in any shared environment |

@@ -26,6 +26,10 @@ database:
   user: ${DATABASE_USER:todo}
   password: ${DATABASE_PASSWORD:todo}
   poolSize: ${DATABASE_POOLSIZE:10}
+  # The longest a request or job waits for a pool connection before failing.
+  acquireTimeout: ${DATABASE_ACQUIRETIMEOUT:5s}
+  # Postgres statement_timeout on every pooled connection: a backstop against runaway queries.
+  statementTimeout: ${DATABASE_STATEMENTTIMEOUT:30s}
 redis:
   host: ${REDIS_HOST:localhost}
   port: ${REDIS_PORT:6379}
