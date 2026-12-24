@@ -198,12 +198,30 @@ internal fun oauthCallbackFailure(cause: AuthenticationFailedCause.Error): Runti
 private const val OAUTH2_EXCEPTION = "OAuth2Exception"
 private const val MISSING_ACCESS_TOKEN = $$"OAuth2Exception$MissingAccessToken"
 
+/**
+ * [sessionSigningKey]: the hex-encoded HMAC-SHA256 key that signs session cookies. It has no default, and must be at
+ * least [MIN_SIGNING_KEY_BYTES] bytes, the hash's output length (RFC 2104).
+ */
 @Serializable
 data class AuthenticationConfig(
     val sessionCookieName: String,
     val sessionSigningKey: String,
     val oAuth: OAuthConfig,
-)
+) {
+    init {
+        // The message never includes the key.
+        require(sessionSigningKey.length >= MIN_SIGNING_KEY_BYTES * 2 && sessionSigningKey.isHex()) {
+            "AUTHENTICATION_SESSIONSIGNINGKEY must be at least $MIN_SIGNING_KEY_BYTES bytes of hex " +
+                "(${MIN_SIGNING_KEY_BYTES * 2} characters); generate one with openssl rand -hex $MIN_SIGNING_KEY_BYTES"
+        }
+    }
+
+    companion object {
+        const val MIN_SIGNING_KEY_BYTES = 32
+    }
+}
+
+private fun String.isHex() = length % 2 == 0 && all { it.isDigit() || it.lowercaseChar() in 'a'..'f' }
 
 @Serializable
 data class OAuthConfig(

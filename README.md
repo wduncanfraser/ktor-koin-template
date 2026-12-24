@@ -249,8 +249,8 @@ Docker must be running for integration tests.
 ## Running Locally
 
 Signing in needs a Discord application (Discord Developer Portal → Applications) with
-`http://localhost:8080/callback` as a redirect URL. Copy `.env.example` to `.env` (git-ignored) and fill in the
-credentials. Compose won't start the app without `.env`; `./gradlew run` doesn't read it, so export it first:
+`http://localhost:8080/callback` as a redirect URL. Copy `.env.example` to `.env` (git-ignored), fill in the
+credentials, and set `AUTHENTICATION_SESSIONSIGNINGKEY` to a new key from `openssl rand -hex 32`. Compose won't start the app without `.env`; `./gradlew run` doesn't read it, so export it first:
 `set -a; . ./.env; set +a`.
 
 ```bash
@@ -293,7 +293,7 @@ Settings come from environment variables (read by `src/main/resources/applicatio
 | `IDEMPOTENCY_TTL` | `24h` | How long an `Idempotency-Key` is remembered; a retry after this creates again |
 | `CORS_ALLOWEDHOSTS` | unset | Comma-separated hosts whose `http` and `https` origins may call the API, with credentials (the session cookie). A wildcard is refused at startup. |
 | `AUTHENTICATION_SESSIONCOOKIENAME` | `example-cookie-id` | The session cookie's name |
-| `AUTHENTICATION_SESSIONSIGNINGKEY` | a development key | Hex key that signs session cookies; set your own anywhere shared |
+| `AUTHENTICATION_SESSIONSIGNINGKEY` | required | Hex key that signs session cookies, at least 32 bytes (generate one with `openssl rand -hex 32`); the service won't start without it |
 | `AUTHENTICATION_OAUTH_CLIENTID` / `_CLIENTSECRET` | required | The Discord application's credentials; the service won't start without them |
 | `AUTHENTICATION_OAUTH_CALLBACKURL` | `http://localhost:8080/callback` | Where Discord sends the browser back; `https` makes the session cookie `Secure` |
 | `AUTHENTICATION_OAUTH_POSTLOGINREDIRECTURL` | `http://localhost:5173` | Where the browser goes after signing in |

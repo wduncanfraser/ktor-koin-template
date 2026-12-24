@@ -15,7 +15,7 @@ cors:
   allowedHosts: ${CORS_ALLOWEDHOSTS:}
 authentication:
   sessionCookieName: ${AUTHENTICATION_SESSIONCOOKIENAME:example-cookie-id}
-  sessionSigningKey: ${AUTHENTICATION_SESSIONSIGNINGKEY:6819b57a326945c1968f45236589}
+  sessionSigningKey: ${AUTHENTICATION_SESSIONSIGNINGKEY}
   oAuth:
     callbackUrl: ${AUTHENTICATION_OAUTH_CALLBACKURL:http://localhost:8080/callback}
     clientId: ${AUTHENTICATION_OAUTH_CLIENTID}
