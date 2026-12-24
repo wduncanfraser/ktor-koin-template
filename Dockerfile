@@ -26,6 +26,10 @@ RUN addgroup --system ${SERVICE_USER} && \
 RUN mkdir /app
 USER ${SERVICE_USER}
 COPY --from=build /home/gradle/src/build/libs/*.jar /app/ktor-koin-template.jar
+# Heap: 75% of the container's memory limit (the JVM's default is 25%), leaving the rest for metaspace, thread
+# stacks and Netty's direct buffers. Exit on the first OutOfMemoryError so the container is restarted rather
+# than left running broken. Override by setting JAVA_TOOL_OPTIONS in the deployment.
+ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError"
 # TODO: Track Netty changes to support Java 25 native access https://github.com/netty/netty/issues/15404
 # -Dio.ktor.internal.disable.sfg=true: workaround for KTOR-6802 (Ktor SuspendFunctionGun leaks the
 # coroutine ThreadLocal on Netty, breaking OpenTelemetry server-span tracing). Mirrors the app JVM

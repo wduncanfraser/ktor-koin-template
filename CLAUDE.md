@@ -101,6 +101,10 @@ dbmate up          # Apply pending migrations
 
 `db/Dockerfile` is the migrations image (dbmate + baked-in migrations, non-root, no schema dump), used by compose (with dev overrides), CI and the integration tests. Its `FROM` is the only dbmate pin.
 
+### Container image
+
+The service image (`Dockerfile`) sets `JAVA_TOOL_OPTIONS` (heap 75% of the container's memory limit, exit on the first `OutOfMemoryError`). Change JVM sizing there, not in `ENTRYPOINT`, so a deployment can override it with the variable.
+
 ### Image pins
 
 Image tags live in `compose.yaml` and the Dockerfiles (Dependabot-tracked; `redocly/cli`, used by `contracts/*.sh`, is a `compose.yaml` service under the `tools` profile) and are copied into `IntegrationTestBase` and workflow `services:`. `scripts/check-image-pins.sh` fails CI if a copy differs; `--fix` rewrites the copies. Change an image tag in `compose.yaml`/the Dockerfile first, then run `scripts/check-image-pins.sh --fix`.
