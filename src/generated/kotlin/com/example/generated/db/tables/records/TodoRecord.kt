@@ -69,6 +69,13 @@ open class TodoRecord() : UpdatableRecordImpl<TodoRecord>(Todo.TODO) {
         set(value): Unit = set(6, value)
         get(): UUID? = get(6) as UUID?
 
+    /**
+     * Incremented by every update; the API's ETag, for optimistic concurrency.
+     */
+    open var version: Long?
+        set(value): Unit = set(7, value)
+        get(): Long? = get(7) as Long?
+
     // -------------------------------------------------------------------------
     // Primary key information
     // -------------------------------------------------------------------------
@@ -78,7 +85,7 @@ open class TodoRecord() : UpdatableRecordImpl<TodoRecord>(Todo.TODO) {
     /**
      * Create a detached, initialised TodoRecord
      */
-    constructor(id: UUID? = null, name: String? = null, completedAt: Instant? = null, createdAt: Instant? = null, updatedAt: Instant? = null, createdByUserId: String? = null, todoListId: UUID? = null): this() {
+    constructor(id: UUID? = null, name: String? = null, completedAt: Instant? = null, createdAt: Instant? = null, updatedAt: Instant? = null, createdByUserId: String? = null, todoListId: UUID? = null, version: Long? = null): this() {
         this.id = id
         this.name = name
         this.completedAt = completedAt
@@ -86,6 +93,7 @@ open class TodoRecord() : UpdatableRecordImpl<TodoRecord>(Todo.TODO) {
         this.updatedAt = updatedAt
         this.createdByUserId = createdByUserId
         this.todoListId = todoListId
+        this.version = version
         resetTouchedOnNotNull()
     }
 }

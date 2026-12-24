@@ -20,7 +20,7 @@ class TransactionExtensionsIntegrationTest : IntegrationTestBase({
         val id = UUID.randomUUID()
 
         val result = ctx.resultTransactionCoroutine { c ->
-            repository.upsert(
+            repository.insert(
                 c = c,
                 todoList = TodoListForSave(
                     id = id,
@@ -45,7 +45,7 @@ class TransactionExtensionsIntegrationTest : IntegrationTestBase({
 
         shouldThrow<RuntimeException> {
             ctx.resultTransactionCoroutine { c ->
-                repository.upsert(
+                repository.insert(
                     c,
                     TodoListForSave(id = id, name = "Rollback test", description = null, createdByUserId = "test-user"),
                 )
@@ -63,7 +63,7 @@ class TransactionExtensionsIntegrationTest : IntegrationTestBase({
         val id = UUID.randomUUID()
 
         val result = ctx.resultTransactionCoroutine { c ->
-            repository.upsert(
+            repository.insert(
                 c = c,
                 todoList = TodoListForSave(
                     id = id,
@@ -87,13 +87,13 @@ class TransactionExtensionsIntegrationTest : IntegrationTestBase({
             TodoListForSave(id = id, name = name, description = null, createdByUserId = "test-user")
         val existing = UUID.randomUUID()
         val later = UUID.randomUUID()
-        repository.upsert(ctx.configuration(), list(existing, "existing")).isOk shouldBe true
+        repository.insert(ctx.configuration(), list(existing, "existing")).isOk shouldBe true
         val ids = listOf(existing, later)
 
         val result = ctx.resultReadSnapshotCoroutine { c ->
             val before = repository.list(c.dsl(), ids, pageSize = 20, page = 1).get().shouldNotBeNull()
             // Committed by another connection between the two listings.
-            repository.upsert(ctx.configuration(), list(later, "later")).isOk shouldBe true
+            repository.insert(ctx.configuration(), list(later, "later")).isOk shouldBe true
             val after = repository.list(c.dsl(), ids, pageSize = 20, page = 1).get().shouldNotBeNull()
             Ok(listOf(before.totalRows, after.totalRows, after.data.size))
         }

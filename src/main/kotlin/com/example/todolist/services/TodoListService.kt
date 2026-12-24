@@ -9,6 +9,7 @@ import com.example.core.jobs.JobQueue
 import com.example.core.authorization.AuthorizationTuple
 import com.example.core.authorization.Permission
 import com.example.core.domain.Page
+import com.example.core.domain.VersionPrecondition
 import com.example.core.idempotency.Idempotency
 import com.example.core.idempotency.IdempotencyError
 import com.example.core.idempotency.Idempotent
@@ -22,6 +23,8 @@ import com.example.todolist.domain.TodoListForCreate
 import com.example.todolist.domain.TodoListForUpdate
 import com.example.todolist.repository.TodoListRepository
 import com.example.todolist.validation.validate
+import com.github.michaelbull.result.Err
+import com.github.michaelbull.result.Ok
 import com.github.michaelbull.result.Result
 import com.github.michaelbull.result.coroutines.coroutineBinding
 import com.github.michaelbull.result.mapError
@@ -103,7 +106,7 @@ class TodoListService(
             idempotency.run(c.dsl(), idempotent, { it.toServiceError() }) {
                 coroutineBinding {
                     val todoList = todoListForCreate.toPersistenceModel(userId)
-                    val savedList = todoListRepository.upsert(c, todoList).mapError { it.toServiceError() }.bind()
+                    val savedList = todoListRepository.insert(c, todoList).mapError { it.toServiceError() }.bind()
                     authorizationService.writeTuples(listOf(
                         AuthorizationTuple.UserRelation(userId, "owner", AuthorizationResource.TodoList(savedList.id))
                     )).mapError { it.toServiceError() }.bind()
@@ -113,9 +116,15 @@ class TodoListService(
         }.bind()
     }
 
+    /**
+     * Reads the list under lock, applies the update in the domain, and writes it guarded by the version read. With a
+     * [precondition] (the request's `If-Match`), the version read must meet it, or nothing is written and it's
+     * [TodoListServiceError.PreconditionFailed].
+     */
     suspend fun updateTodoList(
         userId: String,
         todoListForUpdate: TodoListForUpdate,
+        precondition: VersionPrecondition? = null,
     ): TodoListServiceResult<TodoList> = coroutineBinding {
         val _ = todoListForUpdate.validate()
             .mapError { TodoListServiceError.ValidationFailed(it) }
@@ -132,8 +141,9 @@ class TodoListService(
                 val todoList = todoListRepository.getById(c.dsl(), todoListForUpdate.id, lockRecords = true)
                     .mapError { it.toServiceError(TodoListServiceError.TodoListNotFound(todoListForUpdate.id)) }
                     .bind()
+                precondition.requireMetBy(todoList.version).bind()
                 val updatedTodoList = todoList.toPersistenceModel().apply { update(todoListForUpdate) }
-                todoListRepository.upsert(c, updatedTodoList)
+                todoListRepository.update(c, updatedTodoList, todoList.version)
                     .mapError { it.toServiceError() }
                     .bind()
             }
@@ -144,10 +154,14 @@ class TodoListService(
      * Deletes the row (its todos cascade) and enqueues a [DeleteTuplesJobHandler] in one transaction, so every tuple
      * involving the list (its owner/editor/viewer relations and its todos' `parent_list` links) is deleted after
      * commit, with retries, rather than in the request.
+     *
+     * With a [precondition] (the request's `If-Match`), the list is read under lock first and its version must meet
+     * it, or nothing is deleted and it's [TodoListServiceError.PreconditionFailed].
      */
     suspend fun deleteTodoList(
         userId: String,
         id: UUID,
+        precondition: VersionPrecondition? = null,
     ): TodoListServiceResult<Unit> = coroutineBinding {
         authorizationService.check(
             userId = userId,
@@ -158,7 +172,14 @@ class TodoListService(
             .bind()
         ctx.resultTransactionCoroutine { c ->
             coroutineBinding {
-                todoListRepository.delete(c, id)
+                val version = precondition?.let { required ->
+                    val todoList = todoListRepository.getById(c.dsl(), id, lockRecords = true)
+                        .mapError { it.toServiceError(TodoListServiceError.TodoListNotFound(id)) }
+                        .bind()
+                    required.requireMetBy(todoList.version).bind()
+                    todoList.version
+                }
+                todoListRepository.delete(c, id, version)
                     .mapError { it.toServiceError(TodoListServiceError.TodoListNotFound(id)) }
                     .bind()
                 // Its tuples are deleted after commit, by a job committed with the delete.
@@ -171,6 +192,10 @@ class TodoListService(
     }
 
     companion object {
+        /** Ok if there's no precondition or [version] meets it. */
+        private fun VersionPrecondition?.requireMetBy(version: Long): TodoListServiceResult<Unit> =
+            if (this == null || isMetBy(version)) Ok(Unit) else Err(TodoListServiceError.PreconditionFailed)
+
         /**
          * Converts a [RepositoryError] to a [TodoListServiceError]. Takes an optional parameter for explicitly
          * setting the error if the underlying Repository Error is [RepositoryError.RecordNotFound].
@@ -220,6 +245,9 @@ sealed interface TodoListServiceError {
 
     /** The request's idempotency key was used before with a different request. */
     data object IdempotencyKeyReused : TodoListServiceError
+
+    /** The list's version doesn't meet the request's precondition, so nothing changed. */
+    data object PreconditionFailed : TodoListServiceError
     data class Forbidden(val resource: AuthorizationResource, val permission: Permission) : TodoListServiceError
     data class UnhandledServiceError(val t: Throwable?) : TodoListServiceError
 }
