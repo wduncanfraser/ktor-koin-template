@@ -61,7 +61,7 @@ class RedisHealthCheck(
 data class RedisConfig(
     val host: String,
     val port: Int,
-    val password: String? = null,
+    val password: String?,
 )
 
 fun Application.buildRedisClient(redisConfig: RedisConfig): RedisClient {
