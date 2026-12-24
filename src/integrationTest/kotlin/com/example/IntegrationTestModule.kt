@@ -5,7 +5,6 @@ import com.example.config.AuthenticationConfig
 import com.example.config.CorsConfig
 import com.example.config.DatabaseConfig
 import com.example.config.IdempotencyConfig
-import com.example.config.JobsConfig
 import com.example.config.OpenFgaConfig
 import com.example.config.RedisConfig
 import com.example.config.TRACER_INSTRUMENTATION_SCOPE
@@ -31,6 +30,7 @@ import io.ktor.server.plugins.statuspages.*
 import io.ktor.server.routing.*
 import io.opentelemetry.api.OpenTelemetry
 import io.opentelemetry.api.trace.Tracer
+import kotlin.time.Duration.Companion.seconds
 import org.koin.dsl.module
 import org.koin.ktor.plugin.Koin
 import org.koin.logger.slf4jLogger
@@ -71,8 +71,8 @@ fun Application.integrationTestModule(
             redisModule(redisConfig),
             openFgaModule(openFgaConfig),
             // No workers: tests run jobs themselves (IntegrationTestBase.runDueJobs).
-            jobsModule(JobsConfig(workers = 0)),
-            idempotencyModule(IdempotencyConfig()),
+            jobsModule(IntegrationTestBase.testJobsConfig(workers = 0)),
+            idempotencyModule(IdempotencyConfig(ttl = "24h")),
             todoModule,
             todoListModule,
         )
@@ -87,7 +87,7 @@ fun Application.integrationTestModule(
 
     // Warmup the database
     warmupDatabase()
-    configureJobs()
+    configureJobs(gracePeriod = 5.seconds)
 
     routing {
         apiRoutes(maxBodyBytes = TEST_MAX_BODY_BYTES)

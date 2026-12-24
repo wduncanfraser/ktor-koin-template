@@ -17,7 +17,7 @@ group = "com.example"
 version = "0.1.0"
 
 application {
-    mainClass = "io.ktor.server.netty.EngineMain"
+    mainClass = "com.example.ApplicationKt"
     // Workaround for KTOR-6802 (see also opentelemetry-java-instrumentation#16430 / #11101): Ktor's
     // SuspendFunctionGun pipeline optimization leaks the coroutine ThreadLocal on the Netty engine,
     // so KtorServerTelemetry drops SERVER spans and grafts independent requests onto one trace.

@@ -1,7 +1,7 @@
 package com.example.core.jobs
 
 import com.example.IntegrationTestBase
-import com.example.config.JobsConfig
+import com.example.IntegrationTestBase.Companion.testJobsConfig
 import com.example.generated.db.tables.references.JOB
 import com.github.michaelbull.result.Err
 import com.github.michaelbull.result.Ok
@@ -82,7 +82,7 @@ class JobsIntegrationTest : IntegrationTestBase({
     val repository = JobRepository()
     fun dsl() = application.get<DSLContext>()
     fun worker(vararg handlers: JobHandler) = JobWorker(
-        dsl(), repository, handlers.toList(), JobsConfig(workers = 0), SimpleMeterRegistry(),
+        dsl(), repository, handlers.toList(), testJobsConfig(workers = 0), SimpleMeterRegistry(),
         OpenTelemetry.noop().getTracer("test"),
     )
     suspend fun enqueue(failures: Int = 0, n: Int = 0, kind: JobKind = FLAKY) =
@@ -93,7 +93,7 @@ class JobsIntegrationTest : IntegrationTestBase({
     test("started workers run enqueued jobs until stopped") {
         val handler = Flaky()
         val worker = JobWorker(
-            dsl(), repository, listOf(handler), JobsConfig(workers = 2), SimpleMeterRegistry(),
+            dsl(), repository, listOf(handler), testJobsConfig(workers = 2), SimpleMeterRegistry(),
             OpenTelemetry.noop().getTracer("test"),
         )
         val running = worker.start(this)
@@ -211,7 +211,7 @@ class JobsIntegrationTest : IntegrationTestBase({
 
         val registry = PrometheusMeterRegistry(PrometheusConfig.DEFAULT)
         val worker = JobWorker(
-            dsl(), repository, listOf(Flaky(), Recurring()), JobsConfig(workers = 0), registry,
+            dsl(), repository, listOf(Flaky(), Recurring()), testJobsConfig(workers = 0), registry,
             OpenTelemetry.noop().getTracer("test"),
         )
         worker.sampleQueue()

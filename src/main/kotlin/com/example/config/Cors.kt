@@ -67,4 +67,4 @@ val Cors = createApplicationPlugin("Cors", ::CorsPluginConfig) {
 }
 
 @Serializable
-data class CorsConfig(val allowedHosts: String = "")
+data class CorsConfig(val allowedHosts: String)

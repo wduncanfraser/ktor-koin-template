@@ -15,9 +15,16 @@ import io.ktor.server.netty.*
 import io.ktor.server.plugins.statuspages.*
 import io.ktor.server.plugins.swagger.*
 import io.ktor.server.routing.*
+import org.slf4j.LoggerFactory
+import kotlin.system.exitProcess
 
 fun main(args: Array<String>) {
-    EngineMain.main(args)
+    // A module that fails partway, such as on invalid config, leaves behind the threads started before it (health
+    // checks, metrics), which would keep the JVM running without a server. Exit instead, so the failure is seen.
+    runCatching { EngineMain.main(args) }.onFailure { cause ->
+        LoggerFactory.getLogger("com.example.Application").error("The service failed to start", cause)
+        exitProcess(1)
+    }
 }
 
 fun Application.module() {

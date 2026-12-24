@@ -5,6 +5,7 @@ import com.example.authn.UserSession
 import com.example.config.AuthenticationConfig
 import com.example.config.CorsConfig
 import com.example.config.DatabaseConfig
+import com.example.config.JobsConfig
 import com.example.config.OAuthConfig
 import com.example.config.OpenFgaConfig
 import com.example.config.RedisConfig
@@ -249,12 +250,16 @@ abstract class IntegrationTestBase(body: IntegrationTestBase.() -> Unit = {}) : 
             statementTimeout = "30s",
         )
 
-        fun redisConfig() = RedisConfig(host = valkey.host, port = valkey.getMappedPort(REDIS_PORT))
+        fun redisConfig() = RedisConfig(host = valkey.host, port = valkey.getMappedPort(REDIS_PORT), password = null)
 
         fun openFgaConfig() = OpenFgaConfig(
             apiUrl = "http://${openfga.host}:${openfga.getMappedPort(OPENFGA_PORT)}",
             storeName = "todo",
+            storeId = null,
         )
+
+        /** Jobs settings as `application.yaml` defaults them, with [workers] workers. */
+        fun testJobsConfig(workers: Int) = JobsConfig(workers = workers, retention = "336h", pollInterval = "1s")
 
         fun testAuthConfig() = AuthenticationConfig(
             sessionCookieName = TEST_SESSION_COOKIE_NAME,
