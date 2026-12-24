@@ -38,12 +38,13 @@ fun jobsModule(config: JobsConfig): Module = module {
  * Starts the job workers with the application and stops them with it: on shutdown they finish their current jobs,
  * for up to the shutdown grace period. A job still running then is reclaimed once its lease passes.
  */
-fun Application.configureJobs() {
+fun Application.configureJobs() =
+    configureJobs(gracePeriod = property<Long>("ktor.deployment.shutdownGracePeriod").milliseconds)
+
+/** [configureJobs], with workers given up to [gracePeriod] to finish their current jobs on shutdown. */
+fun Application.configureJobs(gracePeriod: Duration) {
     val worker by inject<JobWorker>()
     val config by inject<JobsConfig>()
-    val gracePeriod = environment.config.propertyOrNull("ktor.deployment.shutdownGracePeriod")
-        ?.getString()?.toLong()?.milliseconds
-        ?: DEFAULT_GRACE_PERIOD
     var running: Job? = null
 
     monitor.subscribe(ApplicationStarted) {
@@ -58,8 +59,6 @@ fun Application.configureJobs() {
     }
 }
 
-private val DEFAULT_GRACE_PERIOD = 5000.milliseconds
-
 /**
  * [workers]: how many jobs this replica runs at once. 0 runs none; enqueueing still works.
  *
@@ -68,7 +67,7 @@ private val DEFAULT_GRACE_PERIOD = 5000.milliseconds
  * [pollInterval]: how long an idle worker waits before looking for due jobs again, as a duration such as `1s`.
  */
 @Serializable
-data class JobsConfig(val workers: Int = 2, val retention: String = "336h", val pollInterval: String = "1s") {
+data class JobsConfig(val workers: Int, val retention: String, val pollInterval: String) {
     val retentionDuration: Duration get() = Duration.parse(retention)
     val pollIntervalDuration: Duration get() = Duration.parse(pollInterval)
 

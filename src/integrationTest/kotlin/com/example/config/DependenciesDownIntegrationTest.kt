@@ -29,10 +29,14 @@ class DependenciesDownIntegrationTest : FunSpec({
                         acquireTimeout = "5s",
                         statementTimeout = "30s",
                     ),
-                    redisConfig = RedisConfig(host = NOTHING, port = CLOSED_PORT),
-                    openFgaConfig = OpenFgaConfig(apiUrl = "http://$NOTHING:$CLOSED_PORT", storeName = "todo"),
+                    redisConfig = RedisConfig(host = NOTHING, port = CLOSED_PORT, password = null),
+                    openFgaConfig = OpenFgaConfig(
+                        apiUrl = "http://$NOTHING:$CLOSED_PORT",
+                        storeName = "todo",
+                        storeId = null,
+                    ),
                     authConfig = testAuthConfig(),
-                    corsConfig = CorsConfig(),
+                    corsConfig = CorsConfig(allowedHosts = ""),
                 )
             }
 

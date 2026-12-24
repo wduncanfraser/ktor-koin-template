@@ -26,7 +26,7 @@ fun idempotencyModule(config: IdempotencyConfig): Module = module {
 
 /** [ttl]: how long an idempotency key is remembered, as a duration such as `24h`. */
 @Serializable
-data class IdempotencyConfig(val ttl: String = "24h") {
+data class IdempotencyConfig(val ttl: String) {
     val ttlDuration: Duration get() = Duration.parse(ttl)
 
     init {

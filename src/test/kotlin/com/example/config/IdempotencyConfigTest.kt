@@ -3,12 +3,15 @@ package com.example.config
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
+import io.ktor.server.config.getAs
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 
 class IdempotencyConfigTest : FunSpec({
+    withApplicationYamlRequirements()
+
     test("keys are remembered for a day by default") {
-        IdempotencyConfig().ttlDuration shouldBe 24.hours
+        applicationYaml().property("idempotency").getAs<IdempotencyConfig>().ttlDuration shouldBe 24.hours
     }
 
     test("the TTL parses as written in the environment") {

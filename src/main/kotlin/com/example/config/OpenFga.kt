@@ -36,7 +36,7 @@ fun openFgaModule(config: OpenFgaConfig) = module {
 data class OpenFgaConfig(
     val apiUrl: String,
     val storeName: String,
-    val storeId: String? = null,
+    val storeId: String?,
 )
 
 /** Ready when OpenFGA answers with the store and model resolved, within [timeout]. */
