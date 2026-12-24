@@ -20,8 +20,11 @@ import io.ktor.server.request.httpMethod
 import io.ktor.server.request.path
 import io.ktor.server.request.receiveText
 
-/** The bundled specification, built from `contracts/` by `contracts/build.sh`. */
-private const val SPECIFICATION = "/openapi/todo.yaml"
+/**
+ * The classpath path of the bundled specification, built from `contracts/` by `contracts/build.sh`. The integration
+ * tests check responses against it too.
+ */
+const val SPECIFICATION = "/openapi/todo.yaml"
 
 private const val BODY_SCHEMA = "validation.request.body.schema."
 private const val PARAMETER_SCHEMA = "validation.request.parameter.schema."
