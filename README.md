@@ -316,15 +316,33 @@ After changing the contract source files, run `./contracts/build.sh` to rebundle
 
 ## Continuous Integration
 
-CI runs in `.github/workflows/delivery.yml` (lint, tests, codegen verification, Docker build + Trivy scan), gated by the `required-pr-checks` status. Tests upload Kover coverage to Codecov (`codecov.yml`; needs a `CODECOV_TOKEN` secret), and `dependency-submission` sends the resolved Gradle dependency graph to GitHub, so Dependabot alerts cover transitive dependencies.
+CI runs in `.github/workflows/delivery.yml` (lint, tests, codegen verification, the API [breaking-change check](#api-versioning), Docker build + Trivy scan), gated by the `required-pr-checks` status. Tests upload Kover coverage to Codecov (`codecov.yml`; needs a `CODECOV_TOKEN` secret), and `dependency-submission` sends the resolved Gradle dependency graph to GitHub, so Dependabot alerts cover transitive dependencies.
 
 Merges are serialized through a [Mergify](https://mergify.com/) merge queue (`.mergify.yml`): each PR is re-tested against the latest `main` before it lands, so concurrently-green PRs can't break `main` or drift `gradle.lockfile`. Dependabot PRs that state a patch or minor update queue automatically once green; major updates, updates without that metadata (such as `docker-compose` image bumps) and all other PRs are queued manually with `@mergifyio queue`.
 
 Dependabot changes some files but not the ones derived from them, so `.github/workflows/dependabot-fixups.yml` brings those in line on Dependabot PRs and pushes the result to the PR branch: it regenerates `gradle.lockfile` after a `gradle/libs.versions.toml` bump, and syncs copied image tags after an image bump (below). It pushes with a token stored as the Dependabot secret `DEPENDABOT_PUSH_TOKEN` (Settings → Secrets and variables → Dependabot; a fine-grained token with **Contents: read and write** on this repo), because a push made with the default `GITHUB_TOKEN` doesn't re-run CI. Without the secret the workflow skips with a warning, and those Dependabot PRs fail CI until fixed by hand.
 
-Container images are pinned in `compose.yaml` and the Dockerfiles, which Dependabot updates, and copied into the integration tests (`IntegrationTestBase`) and the workflow's `services:`, which it can't see. `scripts/check-image-pins.sh` fails CI (`lint-image-pins`) when a copy's tag differs; on Dependabot PRs `dependabot-fixups.yml` runs it with `--fix` to update the copies, so CI tests the new image.
+Container images are pinned in `compose.yaml` and the Dockerfiles, which Dependabot updates (the contract tooling image `redocly/cli` too, as a `compose.yaml` service under a `tools` profile that `docker compose up` never starts; `contracts/lint.sh` and `contracts/build.sh` read its tag from there), and copied into the integration tests (`IntegrationTestBase`) and the workflow's `services:`, which it can't see. `scripts/check-image-pins.sh` fails CI (`lint-image-pins`) when a copy's tag differs; on Dependabot PRs `dependabot-fixups.yml` runs it with `--fix` to update the copies, so CI tests the new image.
 
 **Forking this template:** the merge queue requires the Mergify GitHub App to be installed on your repo — install it from the [GitHub Marketplace](https://github.com/marketplace/mergify) and grant it access. Without it, `.mergify.yml` is inert and PRs merge manually.
+
+## API versioning
+
+The API is versioned by path: `/api/v1` is the published version. Within a version, changes must be backward compatible:
+
+- **Allowed:** new endpoints, new optional request fields and parameters, new response fields, and new enum values. Clients must ignore response fields they don't know and tolerate enum values they don't know.
+- **Breaking:** removing or renaming anything, making a request field or parameter required, tightening a constraint (a shorter `maxLength`, a narrower pattern), changing a type, or removing an enum value.
+
+CI enforces this. The `api-breaking-changes` job compares each PR's bundled contract (`src/main/resources/openapi/todo.yaml`) with `main` using [oasdiff](https://github.com/oasdiff/oasdiff), and fails on a breaking change; possible breaks it isn't sure of are reported as warnings. To run the same check locally:
+
+```bash
+git show origin/main:src/main/resources/openapi/todo.yaml > /tmp/base.yaml
+docker run --rm -v /tmp:/base -v "$PWD":/spec -w /spec tufin/oasdiff breaking /base/base.yaml src/main/resources/openapi/todo.yaml --fail-on ERR
+```
+
+A breaking change ships as a new path version (`/api/v2`), served alongside `v1`. Mark the operations it replaces `deprecated: true` in the contract, and have their responses carry the `Deprecation` ([RFC 9745](https://www.rfc-editor.org/rfc/rfc9745)) and `Sunset` ([RFC 8594](https://www.rfc-editor.org/rfc/rfc8594)) headers, so clients see the date `v1` goes away. Remove `v1` only after that date. That removal is the one intended break: it's coordinated with the API's clients, and merged by a repository admin overriding the check. The template ships no `v2` and no deprecation headers; these are the steps to follow when one is needed.
+
+`info.version` in the contract is its semantic version: bump the minor version for an additive change and the patch version for a documentation-only one, in the same PR.
 
 ## API Behavior
 

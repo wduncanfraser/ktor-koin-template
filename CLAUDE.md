@@ -41,7 +41,7 @@ Or run the full stack with `docker compose up`. App starts on `http://localhost:
 
 ### Code Generation (do not edit `src/generated/`)
 
-- **API layer**: The OpenAPI source lives in `contracts/todo/` as a multi-file spec. `src/main/resources/openapi/todo.yaml` is the committed bundle — do not edit it directly. After changing contract source files, run `./contracts/build.sh` to rebundle, then `./gradlew generateApi` to regenerate Kotlin code. Generated models use `Contract` suffix.
+- **API layer**: The OpenAPI source lives in `contracts/todo/` as a multi-file spec. `src/main/resources/openapi/todo.yaml` is the committed bundle — do not edit it directly. After changing contract source files, run `./contracts/build.sh` to rebundle, then `./gradlew generateApi` to regenerate Kotlin code. Generated models use `Contract` suffix. Contract changes within `/api/v1` must be backward compatible: CI's `api-breaking-changes` job (oasdiff against `main`) fails on a break, and a breaking change means a new path version (README's API versioning section).
 - **Database layer**: jOOQ generates table/record classes from a live PostgreSQL schema. Run `./gradlew jooqCodegen` (requires running DB at localhost:5432).
 
 ### Layered Architecture (per feature module, e.g. `todo/`, `todolist/`)
@@ -101,7 +101,7 @@ dbmate up          # Apply pending migrations
 
 ### Image pins
 
-Image tags live in `compose.yaml` and the Dockerfiles (Dependabot-tracked) and are copied into `IntegrationTestBase` and workflow `services:`. `scripts/check-image-pins.sh` fails CI if a copy differs; `--fix` rewrites the copies. Change an image tag in `compose.yaml`/the Dockerfile first, then run `scripts/check-image-pins.sh --fix`.
+Image tags live in `compose.yaml` and the Dockerfiles (Dependabot-tracked; `redocly/cli`, used by `contracts/*.sh`, is a `compose.yaml` service under the `tools` profile) and are copied into `IntegrationTestBase` and workflow `services:`. `scripts/check-image-pins.sh` fails CI if a copy differs; `--fix` rewrites the copies. Change an image tag in `compose.yaml`/the Dockerfile first, then run `scripts/check-image-pins.sh --fix`.
 
 ## Ported templates
 
