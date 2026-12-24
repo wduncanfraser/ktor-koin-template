@@ -53,25 +53,26 @@ fun Application.configureMonitoring() {
         disableDefaultColors()
     }
 
-    // Health checks for health endpoint
     // Cohort runs the checks periodically in the background; the default pool is the right home for
     // that and nothing needs to swap it out.
+    // Liveness: only the process itself, so a dependency outage never gets the service restarted.
     @Suppress("InjectDispatcher")
-    val healthChecks = HealthCheckRegistry(Dispatchers.Default) {
-        // Not ready until Postgres answers: the service starts while it's down
+    val liveChecks = HealthCheckRegistry(Dispatchers.Default) {
+        register(ThreadDeadlockHealthCheck())
+    }
+    // Readiness: not ready until Postgres, Redis and OpenFGA answer (the service starts while they're down).
+    @Suppress("InjectDispatcher")
+    val readyChecks = HealthCheckRegistry(Dispatchers.Default) {
         register(PostgresHealthCheck(dsl))
-        // Nor until Redis and OpenFGA answer: the service starts while they're down too
         register(RedisHealthCheck(redisConnection))
         register(OpenFgaHealthCheck(openFga))
-        // Ensure threads aren't deadlocked
-        register(ThreadDeadlockHealthCheck())
     }
 
     install(Cohort) {
         logManager = LogbackManager
 
-        // Health checks
-        healthcheck("/health", healthChecks)
+        healthcheck("/health/live", liveChecks)
+        healthcheck("/health/ready", readyChecks)
     }
 
     install(MicrometerMetrics) {
@@ -79,7 +80,8 @@ fun Application.configureMonitoring() {
     }
 
     // Bind our health checks to prometheus so we get metrics on failing checks
-    CohortMetrics(healthChecks).bindTo(prometheusRegistry)
+    CohortMetrics(liveChecks).bindTo(prometheusRegistry)
+    CohortMetrics(readyChecks).bindTo(prometheusRegistry)
     // Bind R2DBC connection pool gauges to Prometheus
     pool.bindTo(prometheusRegistry)
 

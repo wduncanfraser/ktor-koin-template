@@ -243,6 +243,8 @@ abstract class IntegrationTestBase(body: IntegrationTestBase.() -> Unit = {}) : 
             user = postgres.username,
             password = postgres.password,
             poolSize = poolSize,
+            acquireTimeout = "5s",
+            statementTimeout = "30s",
         )
 
         fun redisConfig() = RedisConfig(host = valkey.host, port = valkey.getMappedPort(REDIS_PORT))

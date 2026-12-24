@@ -17,7 +17,7 @@ private const val NOTHING = "127.0.0.1"
 private const val CLOSED_PORT = 1
 
 class DependenciesDownIntegrationTest : FunSpec({
-    test("the service starts with Postgres, Redis and OpenFGA down, and reports each unready") {
+    test("the service starts with Postgres, Redis and OpenFGA down, reports each unready, and stays live") {
         testApplication {
             application {
                 integrationTestModule(
@@ -26,6 +26,8 @@ class DependenciesDownIntegrationTest : FunSpec({
                         user = "todo",
                         password = "todo",
                         poolSize = 1,
+                        acquireTimeout = "5s",
+                        statementTimeout = "30s",
                     ),
                     redisConfig = RedisConfig(host = NOTHING, port = CLOSED_PORT),
                     openFgaConfig = OpenFgaConfig(apiUrl = "http://$NOTHING:$CLOSED_PORT", storeName = "todo"),
@@ -35,12 +37,16 @@ class DependenciesDownIntegrationTest : FunSpec({
             }
 
             eventually(10.seconds) {
-                val response = client.get("/health")
+                val response = client.get("/health/ready")
                 response.status shouldBe HttpStatusCode.ServiceUnavailable
                 val body = response.bodyAsText()
                 body shouldContain "Postgres didn't answer"
                 body shouldContain "Redis didn't answer"
                 body shouldContain "OpenFGA didn't answer"
+            }
+            // Liveness doesn't depend on them, so an outage never gets the service restarted.
+            eventually(10.seconds) {
+                client.get("/health/live").status shouldBe HttpStatusCode.OK
             }
         }
     }
