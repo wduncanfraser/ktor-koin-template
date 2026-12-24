@@ -220,6 +220,17 @@ docker run --rm -e DATABASE_URL="postgres://user:pass@host:5432/todo" todo-migra
 
 By default it waits for the database, runs `dbmate migrate --strict` (applies pending migrations in order, never creates the database), runs as a non-root user, and skips the schema dump. Compose, CI and the integration tests all use this image, so its `FROM` line is the only place the dbmate version is pinned. Compose overrides it for development: it mounts the working tree's `db/` and writes `db/schema.sql` back after migrating.
 
+## Container image
+
+The `Dockerfile` builds the service image: a fat jar on a JRE, running as a non-root user. It sets
+`JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError"`. The heap is 75% of the container's memory
+limit, not the JVM's default 25%; the rest is left for metaspace, thread stacks and Netty's direct buffers. Under
+compose's `mem_limit: 512m` that's a 384 MB heap. On the first `OutOfMemoryError` the JVM exits, so the container is
+restarted instead of running on broken (`/health/live` would still answer). Size the container's memory limit rather
+than setting `-Xmx`. To change a flag, set `JAVA_TOOL_OPTIONS` in the deployment, keeping the other flag: the variable
+replaces the image's value as a whole. Because the variable is set, the JVM prints one plain-text line at startup
+(`Picked up JAVA_TOOL_OPTIONS: ...`) before the JSON logs begin.
+
 ## Testing
 
 **Unit tests** (`src/test/`) — Kotest FunSpec, no infrastructure needed:
