@@ -1,11 +1,42 @@
 # Continuous integration
 
-CI runs in `.github/workflows/delivery.yml` (lint, tests, codegen verification, the API [breaking-change check](api.md#versioning), Docker build + Trivy scan), gated by the `required-pr-checks` status. Tests upload Kover coverage to Codecov (`codecov.yml`; needs a `CODECOV_TOKEN` secret), and `dependency-submission` sends the resolved Gradle dependency graph to GitHub, so Dependabot alerts cover transitive dependencies.
+CI checks every PR, merges go through a queue, and Dependabot keeps dependencies and images current. This doc covers what runs and what each piece needs.
 
-Merges are serialized through a [Mergify](https://mergify.com/) merge queue (`.mergify.yml`): each PR is re-tested against the latest `main` before it lands, so concurrently-green PRs can't break `main` or drift `gradle.lockfile`. Dependabot PRs that state a patch or minor update queue automatically once green; major updates, updates without that metadata (such as `docker-compose` image bumps) and all other PRs are queued manually with `@mergifyio queue`.
+## Checks
 
-Dependabot changes some files but not the ones derived from them, so `.github/workflows/dependabot-fixups.yml` brings those in line on Dependabot PRs and pushes the result to the PR branch: it regenerates `gradle.lockfile` after a `gradle/libs.versions.toml` bump, and syncs copied image tags after an image bump (below). It pushes with a token stored as the Dependabot secret `DEPENDABOT_PUSH_TOKEN` (Settings → Secrets and variables → Dependabot; a fine-grained token with **Contents: read and write** on this repo), because a push made with the default `GITHUB_TOKEN` doesn't re-run CI. Without the secret the workflow skips with a warning, and those Dependabot PRs fail CI until fixed by hand.
+`.github/workflows/delivery.yml` runs:
 
-Container images are pinned in `compose.yaml` and the Dockerfiles, which Dependabot updates (the contract tooling image `redocly/cli` too, as a `compose.yaml` service under a `tools` profile that `docker compose up` never starts; `contracts/lint.sh` and `contracts/build.sh` read its tag from there), and copied into the integration tests (`IntegrationTestBase`) and the workflow's `services:`, which it can't see. `scripts/check-image-pins.sh` fails CI (`lint-image-pins`) when a copy's tag differs; on Dependabot PRs `dependabot-fixups.yml` runs it with `--fix` to update the copies, so CI tests the new image.
+- yamllint, actionlint and the Redocly contract lint;
+- the API [breaking-change check](api.md#versioning) against `main`;
+- detekt, with type resolution;
+- unit and integration tests, with Kover coverage and test results uploaded to Codecov (`codecov.yml`; needs a `CODECOV_TOKEN` secret);
+- API codegen drift: re-bundle the contracts, run `generateApi`, then `git diff`;
+- DB codegen drift: run the migrations image (which rewrites the schema dump) and `jooqCodegen`, then `git diff`;
+- image pin drift: `scripts/check-image-pins.sh`;
+- Docker builds of the service and migrations images, each with a Trivy scan;
+- `dependency-submission`, which sends the resolved Gradle dependency graph to GitHub, so Dependabot alerts cover transitive dependencies.
 
-**Forking this template:** the merge queue requires the Mergify GitHub App to be installed on your repo — install it from the [GitHub Marketplace](https://github.com/marketplace/mergify) and grant it access. Without it, `.mergify.yml` is inert and PRs merge manually.
+`required-pr-checks` gathers the results into one status, for branch protection and the merge queue.
+
+## Merge queue
+
+Merges go through a [Mergify](https://mergify.com/) merge queue (`.mergify.yml`). Each PR is tested again against the latest `main` before it lands, so two PRs that passed on their own can't break `main` or leave `gradle.lockfile` out of date together.
+
+- **Dependabot PRs** for a patch or minor update join the queue automatically once green.
+- **Everything else** joins with a `@mergifyio queue` comment: major updates, updates without that metadata (such as compose image bumps), and all other PRs.
+- **Setup.** The queue needs the Mergify GitHub App installed on the repository ([GitHub Marketplace](https://github.com/marketplace/mergify)). Without it, `.mergify.yml` does nothing and PRs are merged by hand.
+
+## Dependabot fixups
+
+Dependabot changes some files but not the files derived from them. `.github/workflows/dependabot-fixups.yml` brings those in line on Dependabot PRs and pushes the result to the PR branch:
+
+- after a `gradle/libs.versions.toml` bump, it regenerates `gradle.lockfile`;
+- after an image bump, it updates the copied image tags (next section).
+
+It pushes with a token stored as the Dependabot secret `DEPENDABOT_PUSH_TOKEN` (Settings → Secrets and variables → Dependabot): a fine-grained token with **Contents: read and write** on this repository. A push made with the default `GITHUB_TOKEN` wouldn't run CI again. Without the secret, the workflow skips with a warning; run `./gradlew dependencies --write-locks` or `scripts/check-image-pins.sh --fix` on the PR branch and push instead.
+
+## Image pins
+
+Container images are pinned in `compose.yaml` and the Dockerfiles, which Dependabot updates. That includes the contract tooling image `redocly/cli`, a `compose.yaml` service under a `tools` profile that `docker compose up` never starts; `contracts/lint.sh` and `contracts/build.sh` read its tag from there.
+
+The tags are copied into the integration tests (`IntegrationTestBase`) and the workflow's `services:`, which Dependabot can't see. `scripts/check-image-pins.sh` fails CI (`lint-image-pins`) when a copy's tag differs, and `--fix` updates the copies.
