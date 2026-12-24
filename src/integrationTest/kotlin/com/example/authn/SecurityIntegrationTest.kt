@@ -128,11 +128,11 @@ class SecurityIntegrationTest : IntegrationTestBase({
 
     context("session cookie") {
         test("is HttpOnly and SameSite=Lax, as /logout's clearing cookie shows") {
-            val client = createAuthenticatedTestClient { followRedirects = false }
+            val client = createAuthenticatedTestClient()
 
-            val response = client.get("/logout")
+            val response = client.post("/logout")
 
-            response.status shouldBe HttpStatusCode.Found
+            response.status shouldBe HttpStatusCode.NoContent
             val cookie = response.setCookie().single { it.name == TEST_SESSION_COOKIE_NAME }
             cookie.value shouldBe ""
             cookie.httpOnly shouldBe true
@@ -226,17 +226,34 @@ class SecurityIntegrationTest : IntegrationTestBase({
             }
         }
 
-        test("/logout ends it") {
+        test("POST /logout ends it") {
+            val cookie = cookieFor(null, 7.days)
+            val client = createTestClient { followRedirects = false }
+
+            val response = client.post("/logout") { header(HttpHeaders.Cookie, "$TEST_SESSION_COOKIE_NAME=$cookie") }
+
+            response.status shouldBe HttpStatusCode.NoContent
+            response.headers[HttpHeaders.Location] shouldBe null
+            response.setCookie().single { it.name == TEST_SESSION_COOKIE_NAME }.value shouldBe ""
+            client.get("/api/v1/todo-lists") {
+                header(HttpHeaders.Cookie, "$TEST_SESSION_COOKIE_NAME=$cookie")
+            }.status shouldBe HttpStatusCode.Unauthorized
+        }
+
+        test("POST /logout without a session succeeds") {
+            createTestClient().post("/logout").status shouldBe HttpStatusCode.NoContent
+        }
+
+        test("GET /logout doesn't end it, so another site can't sign the user out") {
             val cookie = cookieFor(null, 7.days)
             val client = createTestClient { followRedirects = false }
 
             val response = client.get("/logout") { header(HttpHeaders.Cookie, "$TEST_SESSION_COOKIE_NAME=$cookie") }
 
-            response.status shouldBe HttpStatusCode.Found
-            response.headers[HttpHeaders.Location] shouldBe "/login"
+            response.status shouldBe HttpStatusCode.MethodNotAllowed
             client.get("/api/v1/todo-lists") {
                 header(HttpHeaders.Cookie, "$TEST_SESSION_COOKIE_NAME=$cookie")
-            }.status shouldBe HttpStatusCode.Unauthorized
+            }.status shouldBe HttpStatusCode.OK
         }
     }
 

@@ -406,3 +406,5 @@ A request to `/api/v1` or `/sessions` without a valid session gets a 401, checke
 Every response carries `X-Request-Id`: the client's, if it sent a well-formed one (1–128 of `A-Z a-z 0-9 . _ + / = -`), otherwise a generated one. Log lines written during the request carry it.
 
 `GET /sessions` returns `{userId, expiration}` for each of the user's sessions; OAuth tokens stay in Valkey and never reach the browser.
+
+`POST /logout` deletes the session and its cookie and answers 204, with or without a session. It's a POST so another site can't sign a user out: `SameSite=Lax` sends the cookie on a cross-site GET navigation, not on a POST. A frontend calls it with `fetch` and then routes the user itself.
