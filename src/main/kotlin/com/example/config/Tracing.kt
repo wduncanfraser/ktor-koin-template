@@ -20,7 +20,7 @@ const val TRACER_INSTRUMENTATION_SCOPE = "com.example"
  *
  * The [OpenTelemetry] instance is built by the SDK autoconfigure module, so exporter, endpoint,
  * service name, sampler, etc. are all driven by the standard `OTEL_*` environment variables (see
- * README). The library instrumentation ([KtorServerTelemetry], the Ktor client plugin,
+ * docs/observability.md). The library instrumentation ([KtorServerTelemetry], the Ktor client plugin,
  * `R2dbcTelemetry`, `LettuceTelemetry`) and the hand-rolled OpenFGA spans all consume this single
  * injected instance.
  *
