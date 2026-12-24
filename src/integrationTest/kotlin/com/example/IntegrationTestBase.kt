@@ -98,6 +98,7 @@ abstract class IntegrationTestBase(body: IntegrationTestBase.() -> Unit = {}) : 
     fun createTestClient(configure: HttpClientConfig<*>.() -> Unit = {}): HttpClient {
         return testApp.createClient {
             install(ContentNegotiation) { json() }
+            install(ResponseContractValidation)
             install(Logging) {
                 logger = Logger.DEFAULT
                 level = LogLevel.INFO
@@ -114,6 +115,7 @@ abstract class IntegrationTestBase(body: IntegrationTestBase.() -> Unit = {}) : 
         val signedCookieValue = writeSignedSessionCookie(redisConnection, session)
         return testApp.createClient {
             install(ContentNegotiation) { json() }
+            install(ResponseContractValidation)
             install(Logging) {
                 logger = Logger.DEFAULT
                 level = LogLevel.INFO

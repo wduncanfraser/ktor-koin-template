@@ -88,7 +88,7 @@ Service methods validate and `check` *before* opening the transaction (`coroutin
 ### Testing
 
 - **Unit tests** (`src/test/`): Kotest `FunSpec` style. No special setup needed. Detekt runs on test sources as well as main.
-- **Integration tests** (`src/integrationTest/`): Use Ktor's `testApplication` with a custom `integrationTestModule` that wires up Testcontainers (PostgreSQL, Valkey, OpenFGA) and runs dbmate migrations. Its shared `HttpClient` is a Ktor `MockEngine` standing in for Discord's token and identity endpoints (`DiscordStandIn.kt`), so the OAuth callback and session refresh are tested without Discord. `IntegrationTestBase` provides helpers for creating authenticated test clients with injected sessions. Each test truncates tables in `beforeEach`.
+- **Integration tests** (`src/integrationTest/`): Use Ktor's `testApplication` with a custom `integrationTestModule` that wires up Testcontainers (PostgreSQL, Valkey, OpenFGA) and runs dbmate migrations. Its shared `HttpClient` is a Ktor `MockEngine` standing in for Discord's token and identity endpoints (`DiscordStandIn.kt`), so the OAuth callback and session refresh are tested without Discord. `IntegrationTestBase` provides helpers for creating authenticated test clients with injected sessions. Its clients check every `/api/v1` response against the bundled spec (`ResponseContractValidation`, in `ResponseContract.kt`) and fail the request with an `AssertionError` on a violation: the generated controllers type only the success body, so this is what checks statuses, headers (`ETag`) and Problems. A test that must receive an off-contract response needs its own client. Each test truncates tables in `beforeEach`.
 
 ### Database Migrations
 
