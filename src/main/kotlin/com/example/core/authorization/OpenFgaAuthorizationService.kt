@@ -58,7 +58,7 @@ class OpenFgaAuthorizationService(
     private val model = PinnedModel(openFgaConfig, clientConfig, client)
 
     /** The pinned authorization model's id, resolving it (and the store) first if this is the first use. */
-    private suspend fun authorizationModelId(): String = model.id()
+    private suspend fun authorizationModelId(): String = model.resolved().id
 
     /**
      * Throws unless OpenFGA answers with the store and model resolved: what the `openfga` health check runs. It
@@ -202,10 +202,13 @@ class OpenFgaAuthorizationService(
     ): Result<Unit, AuthorizationError> = traceOperation("openfga.deleteAllTuplesFor", fgaObject(type, id)) {
         val resource = fgaObject(type, id)
         try {
-            // Phase 1: structural links pointing AT the resource (its children's parent links) —
-            // the large, possibly multi-chunk set, and none of it grants anyone access to the
-            // resource itself.
-            structuralReadQueries(type, resource).forEach { deleteKeysChunked(readAllKeys(it)) }
+            // Phase 1: links pointing AT the resource from other resources (e.g. its todos' parent_list),
+            // derived from the model — the large, possibly multi-chunk set, and none of it grants anyone
+            // access to the resource itself.
+            model.resolved().childLinks[type.toFgaType()].orEmpty().forEach { link ->
+                val query = ReadQuery("${link.objectType}:", user = link.user(resource), relation = link.relation)
+                deleteKeysChunked(readAllKeys(query))
+            }
             // Phase 2: relations held directly ON the resource (owner/editor/viewer) — reached only
             // if phase 1 fully succeeded, so a partial failure never strips the caller's own grant
             // before its dependents are cleaned up. See [AuthorizationService.deleteAllTuplesFor].
@@ -331,34 +334,32 @@ private class PinnedModel(
     private val resolution = Mutex()
 
     @Volatile
-    private var resolved: String? = null
+    private var resolved: ResolvedModel? = null
 
-    suspend fun id(): String = resolved ?: resolution.withLock { resolved ?: resolve().also { resolved = it } }
+    suspend fun resolved(): ResolvedModel =
+        resolved ?: resolution.withLock { resolved ?: resolve().also { resolved = it } }
 
-    private suspend fun resolve(): String {
+    private suspend fun resolve(): ResolvedModel {
         // Prefer an explicitly configured store id; store names are not unique, so name-based
         // resolution (below) is only a dev/test convenience. See OpenFgaConfig.storeId.
         val storeId = config.storeId?.takeIf { it.isNotBlank() }
             ?: client.listStores().await().stores.firstOrNull { it.name == config.storeName }?.id
             ?: error("OpenFGA store '${config.storeName}' not found — run provisioning")
         clientConfig.storeId(storeId)
-        return client.readLatestAuthorizationModel().await().authorizationModel?.id
+        val model = client.readLatestAuthorizationModel().await().authorizationModel
             ?: error("OpenFGA store '${config.storeName}' has no authorization model — run provisioning")
+        return ResolvedModel(model.id, childLinks(model))
     }
 }
+
+/** The pinned model's id, and the [ChildLink]s it declares, keyed by the type they point at. */
+private class ResolvedModel(val id: String, val childLinks: Map<String, List<ChildLink>>)
 
 /** Some chunks of a non-transactional OpenFGA delete failed; [cause] is the first chunk's error. */
 private class ChunkedDeleteFailedException(message: String, cause: Throwable?) : RuntimeException(message, cause)
 
 /** A single OpenFGA Read filter — an object (full or type-only) with optional user/relation. */
 private data class ReadQuery(val objectRef: String, val user: String? = null, val relation: String? = null)
-
-/** Read queries for structural links that point AT the resource [fgaObject] of [type] (from other resources). */
-private fun structuralReadQueries(type: AuthorizationResourceType, fgaObject: String): List<ReadQuery> = when (type) {
-    AuthorizationResourceType.TodoList ->
-        listOf(ReadQuery(objectRef = "todo:", user = fgaObject, relation = "parent_list"))
-    AuthorizationResourceType.Todo -> emptyList()
-}
 
 private fun AuthorizationResourceType.toFgaType(): String = modelName
 

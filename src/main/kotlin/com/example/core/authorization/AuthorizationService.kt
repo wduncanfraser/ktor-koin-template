@@ -52,6 +52,9 @@ interface AuthorizationService {
      * relations held *directly on* the resource. So if the deletion fails partway, the resource's
      * own access grants are the last to go.
      *
+     * Only one level is cleaned: resources removed with this one (e.g. a list's todos, by the database cascade)
+     * keep their own tuples apart from their links to it. Today a todo has no others.
+     *
      * Services don't call this in a request: they enqueue a [DeleteTuplesJobHandler] with the row delete, which
      * calls it after commit and retries it until it succeeds.
      *
