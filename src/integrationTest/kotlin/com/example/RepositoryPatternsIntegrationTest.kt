@@ -3,6 +3,7 @@ package com.example
 import com.example.core.repository.RepositoryError
 import com.example.todolist.domain.TodoListForSave
 import com.example.todolist.repository.TodoListRepository
+import com.github.michaelbull.result.get
 import com.github.michaelbull.result.getError
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
@@ -23,7 +24,7 @@ class RepositoryPatternsIntegrationTest : IntegrationTestBase({
         val id = UUID.randomUUID()
 
         ctx.resultTransactionCoroutine { c ->
-            repository.upsert(
+            repository.insert(
                 c = c,
                 todoList = TodoListForSave(
                     id = id,
@@ -71,7 +72,7 @@ class RepositoryPatternsIntegrationTest : IntegrationTestBase({
         val id = UUID.randomUUID()
 
         ctx.resultTransactionCoroutine { c ->
-            repository.upsert(
+            repository.insert(
                 c = c,
                 todoList = TodoListForSave(
                     id = id,
@@ -115,5 +116,31 @@ class RepositoryPatternsIntegrationTest : IntegrationTestBase({
             result.isErr shouldBe true
             result.getError().shouldBeInstanceOf<RepositoryError.LockTimeout>()
         }
+    }
+
+    test("insert never overwrites: an existing id is a constraint violation") {
+        val ctx = application.get<DSLContext>()
+        val repository = application.get<TodoListRepository>()
+        val list = TodoListForSave(id = UUID.randomUUID(), name = "First", description = null, createdByUserId = "a")
+
+        repository.insert(ctx.configuration(), list).isOk shouldBe true
+        val again = repository.insert(ctx.configuration(), list.copy(name = "Second", createdByUserId = "b"))
+
+        again.getError().shouldBeInstanceOf<RepositoryError.RecordConstraintViolation>()
+        repository.getById(ctx, list.id).get()?.name shouldBe "First"
+    }
+
+    test("update increments the version, and is guarded by the version read") {
+        val ctx = application.get<DSLContext>()
+        val repository = application.get<TodoListRepository>()
+        val list = TodoListForSave(id = UUID.randomUUID(), name = "First", description = null, createdByUserId = "a")
+        repository.insert(ctx.configuration(), list).get()?.version shouldBe 1
+
+        val updated = repository.update(ctx.configuration(), list.copy(name = "Second"), version = 1)
+        updated.get()?.version shouldBe 2
+
+        val stale = repository.update(ctx.configuration(), list.copy(name = "Third"), version = 1)
+        stale.getError() shouldBe RepositoryError.RecordNotFound
+        repository.getById(ctx, list.id).get()?.name shouldBe "Second"
     }
 })

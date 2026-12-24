@@ -1,5 +1,6 @@
 package com.example.generated.api.models
 
+import kotlin.Long
 import kotlin.String
 import kotlin.time.Instant
 import kotlinx.serialization.SerialName
@@ -40,4 +41,9 @@ public data class TodoListResponseContract(
    */
   @SerialName("updatedAt")
   public val updatedAt: Instant,
+  /**
+   * The resource's version: 1 when created, and one higher after each update. Its `ETag` is this number in double quotes, so a client can send `If-Match` for an item from a listing without reading it first.
+   */
+  @SerialName("version")
+  public val version: Long,
 )

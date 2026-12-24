@@ -15,6 +15,7 @@ data class Todo(
     val createdByUserId: String,
     val createdAt: Instant,
     val updatedAt: Instant,
+    val version: Long,
 ) {
     fun toPersistenceModel() = TodoForSave(
         id = id,

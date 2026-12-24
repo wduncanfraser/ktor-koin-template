@@ -1,13 +1,16 @@
 package com.example.todolist.api
 
+import com.example.core.api.EntityTags
 import com.example.core.api.PageParameters
 import com.example.core.api.ProblemDetailsDefaults
 import com.example.core.api.toErrorItems
 import com.example.core.api.exceptions.ProblemDetailsException
 import com.example.core.api.extensions.idempotencyKeyReused
 import com.example.core.api.extensions.idempotentCreate
+import com.example.core.api.extensions.preconditionFailed
 import com.example.core.api.extensions.requirePrincipal
 import com.example.core.api.extensions.respondCreated
+import com.example.core.api.extensions.setETag
 import com.example.core.api.extensions.toForbiddenMessage
 import com.example.core.api.extensions.todoListNotFoundMessage
 import com.example.generated.api.controllers.TodoListsController
@@ -68,7 +71,7 @@ class TodoListController(
         val outcome = todoListService
             .createTodoList(userId, TodoListContractMapper.toDomain(createTodoListRequest), idempotent)
             .getOrThrow(::mapListErrorToException)
-        call.respondCreated(outcome, TodoListContractMapper::toContract)
+        call.respondCreated(outcome, TodoListContractMapper::toContract, TodoListResponseContract::version)
     }
 
     override suspend fun getTodoList(
@@ -79,10 +82,12 @@ class TodoListController(
         val result = todoListService.getTodoList(userId, TodoListIdMapper.toDomain(listId))
             .map(TodoListContractMapper::toContract)
             .getOrThrow(::mapListErrorToException)
+        call.setETag(result.version)
         call.respondTyped(result)
     }
 
     override suspend fun updateTodoList(
+        ifMatch: String?,
         listId: String,
         updateTodoListRequest: UpdateTodoListRequestContract,
         call: TypedApplicationCall<TodoListResponseContract>,
@@ -91,15 +96,17 @@ class TodoListController(
         val result = todoListService.updateTodoList(
             userId,
             TodoListContractMapper.toDomain(listId, updateTodoListRequest),
+            EntityTags.parseIfMatch(ifMatch),
         )
             .map(TodoListContractMapper::toContract)
             .getOrThrow(::mapListErrorToException)
+        call.setETag(result.version)
         call.respondTyped(result)
     }
 
-    override suspend fun deleteTodoList(listId: String, call: ApplicationCall) {
+    override suspend fun deleteTodoList(ifMatch: String?, listId: String, call: ApplicationCall) {
         val userId = call.requirePrincipal().userId
-        todoListService.deleteTodoList(userId, TodoListIdMapper.toDomain(listId))
+        todoListService.deleteTodoList(userId, TodoListIdMapper.toDomain(listId), EntityTags.parseIfMatch(ifMatch))
             .getOrThrow(::mapListErrorToException)
         call.respond(HttpStatusCode.NoContent)
     }
@@ -132,7 +139,7 @@ class TodoListController(
         val outcome = todoService
             .createTodo(userId, listUuid, TodoContractMapper.toDomain(createTodoRequest), idempotent)
             .getOrThrow(TodoController::mapErrorToException)
-        call.respondCreated(outcome, TodoContractMapper::toContract)
+        call.respondCreated(outcome, TodoContractMapper::toContract, TodoResponseContract::version)
     }
 
     override suspend fun getTodoInList(
@@ -145,10 +152,12 @@ class TodoListController(
         val result = todoService.getTodo(userId, listUuid, TodoIdMapper.toDomain(todoId))
             .map(TodoContractMapper::toContract)
             .getOrThrow(TodoController::mapErrorToException)
+        call.setETag(result.version)
         call.respondTyped(result)
     }
 
     override suspend fun updateTodoInList(
+        ifMatch: String?,
         listId: String,
         todoId: String,
         updateTodoRequest: UpdateTodoRequestContract,
@@ -156,20 +165,23 @@ class TodoListController(
     ) {
         val userId = call.requirePrincipal().userId
         val listUuid = TodoListIdMapper.toDomain(listId)
-        val result = todoService.updateTodo(userId, listUuid, TodoContractMapper.toDomain(todoId, updateTodoRequest))
+        val todoForUpdate = TodoContractMapper.toDomain(todoId, updateTodoRequest)
+        val result = todoService.updateTodo(userId, listUuid, todoForUpdate, EntityTags.parseIfMatch(ifMatch))
             .map(TodoContractMapper::toContract)
             .getOrThrow(TodoController::mapErrorToException)
+        call.setETag(result.version)
         call.respondTyped(result)
     }
 
     override suspend fun deleteTodoInList(
+        ifMatch: String?,
         listId: String,
         todoId: String,
         call: ApplicationCall,
     ) {
         val userId = call.requirePrincipal().userId
         val listUuid = TodoListIdMapper.toDomain(listId)
-        todoService.deleteTodo(userId, listUuid, TodoIdMapper.toDomain(todoId))
+        todoService.deleteTodo(userId, listUuid, TodoIdMapper.toDomain(todoId), EntityTags.parseIfMatch(ifMatch))
             .getOrThrow(TodoController::mapErrorToException)
         call.respond(HttpStatusCode.NoContent)
     }
@@ -192,6 +204,8 @@ class TodoListController(
             )
 
             TodoListServiceError.IdempotencyKeyReused -> idempotencyKeyReused()
+
+            TodoListServiceError.PreconditionFailed -> preconditionFailed()
 
             is TodoListServiceError.Forbidden -> ProblemDetailsException(
                 type = ProblemDetailsDefaults.Forbidden.TYPE,

@@ -93,33 +93,60 @@ class TodoListRepository {
             ?.let(TodoListMapper::toDomain)
     }.toNotFoundIfNull()
 
-    suspend fun upsert(
+    /**
+     * Inserts a new list at version 1. An existing id is a
+     * [com.example.core.repository.RepositoryError.RecordConstraintViolation], never an overwrite.
+     */
+    suspend fun insert(
         c: Configuration,
         todoList: TodoListForSave,
     ): RepositoryResult<TodoList> = runWrappingError {
-        val record = TodoListMapper.toRecord(todoList)
-        val result = c.dsl()
+        c.dsl()
             .insertInto(TODO_LIST)
-            .set(record)
-            .onDuplicateKeyUpdate()
-            .set(record)
+            .set(TodoListMapper.toRecord(todoList))
             .returning()
             .awaitSingle()
-        TodoListMapper.toDomain(result)
+            .let(TodoListMapper::toDomain)
     }
 
     /**
-     * Cascade deletes all [com.example.todo.domain.Todo]s belonging to this list.
+     * Persists what the domain saves ([TodoListForSave], through the same mapper as [insert]) and increments the
+     * version. Which fields may change is the domain's rule, not this query's. The write is guarded by [version], the
+     * version the caller read under lock, so it can't overwrite a change it didn't see.
+     *
+     * Returns [com.example.core.repository.RepositoryError.RecordNotFound] if the list is gone or its version is no
+     * longer [version].
+     */
+    suspend fun update(
+        c: Configuration,
+        todoList: TodoListForSave,
+        version: Long,
+    ): RepositoryResult<TodoList> = runWrappingError {
+        c.dsl()
+            .update(TODO_LIST)
+            .set(TodoListMapper.toRecord(todoList))
+            .set(TODO_LIST.VERSION, TODO_LIST.VERSION + 1)
+            .where(TODO_LIST.ID.eq(todoList.id).and(TODO_LIST.VERSION.eq(version)))
+            .returning()
+            .awaitFirstOrNull()
+            ?.let(TodoListMapper::toDomain)
+    }.toNotFoundIfNull()
+
+    /**
+     * Cascade deletes all [com.example.todo.domain.Todo]s belonging to this list. With a [version], deletes only if
+     * the list is still at that version.
      *
      * Returns [com.example.core.repository.RepositoryError.RecordNotFound] if nothing was deleted.
      */
     suspend fun delete(
         c: Configuration,
         id: UUID,
+        version: Long? = null,
     ): RepositoryResult<Unit> = runWrappingError {
         c.dsl()
             .deleteFrom(TODO_LIST)
             .where(TODO_LIST.ID.eq(id))
+            .and(version?.let(TODO_LIST.VERSION::eq) ?: DSL.noCondition())
             .awaitSingle()
     }.mapExpectingOne()
 }

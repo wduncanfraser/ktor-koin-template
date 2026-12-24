@@ -13,6 +13,7 @@ data class TodoList(
     val createdByUserId: String,
     val createdAt: Instant,
     val updatedAt: Instant,
+    val version: Long,
 ) {
     fun toPersistenceModel() = TodoListForSave(
         id = id,
