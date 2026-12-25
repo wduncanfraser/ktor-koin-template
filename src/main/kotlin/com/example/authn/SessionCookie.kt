@@ -53,15 +53,28 @@ fun ApplicationCall.startSession(session: UserSession) {
 }
 
 /**
- * Saves [session], a refresh of the session this call loaded, to [storage] now, and sends its cookie with the
- * response. Ktor would write it only as the response is sent, after the handler ran, where a failed write can't
- * become a Problem. Written here, a Redis failure fails the request before the handler runs.
+ * Saves [session], a refresh of the session this call loaded that used [previousRefreshToken], to [storage] now, and
+ * sends its cookie with the response. Ktor would write it only as the response is sent, after the handler ran, where
+ * a failed write can't become a Problem. Written here, a Redis failure fails the request before the handler runs.
+ *
+ * It's saved only if the stored session still has [previousRefreshToken] ([RedisSessionStorage.replaceRefreshed]), so
+ * a logout during the refresh holds.
+ *
+ * Returns true if it saved the session, false if the stored session was deleted or changed in the meantime.
  */
-suspend fun ApplicationCall.saveRefreshedSession(storage: SessionStorage, session: UserSession) {
+suspend fun ApplicationCall.saveRefreshedSession(
+    storage: RedisSessionStorage,
+    previousRefreshToken: String,
+    session: UserSession,
+): Boolean {
     val id = checkNotNull(attributes.getOrNull(SessionId)) { "No session was loaded for this call" }
-    storage.write(id, defaultSessionSerializer<UserSession>().serialize(session))
-    attributes.put(Saved, session)
-    sessions.set(session)
+    val value = defaultSessionSerializer<UserSession>().serialize(session)
+    val saved = storage.replaceRefreshed(id, previousRefreshToken, value)
+    if (saved) {
+        attributes.put(Saved, session)
+        sessions.set(session)
+    }
+    return saved
 }
 
 /**

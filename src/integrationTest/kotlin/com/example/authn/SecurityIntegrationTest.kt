@@ -9,11 +9,12 @@ import com.example.OUTAGE_REFRESH_TOKEN
 import com.example.RACED_REFRESH_TOKEN
 import com.example.RATE_LIMITED_CODE
 import com.example.RATE_LIMITED_REFRESH_TOKEN
-import com.example.onRacedRefresh
+import com.example.onRefresh
 import com.example.TOKEN_OUTAGE_CODE
 import com.example.core.api.ProblemDetailsDefaults
 import com.example.generated.api.models.ProblemDetailsContract
 import io.ktor.client.call.body
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.longs.shouldBeInRange
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
@@ -278,19 +279,69 @@ class SecurityIntegrationTest : IntegrationTestBase({
                 expiration = Clock.System.now() + 7.days,
             )
             storage.write(sessionId, Json.encodeToString(raced))
-            onRacedRefresh = { storage.write(sessionId, Json.encodeToString(rotated)) }
+            onRefresh = { storage.write(sessionId, Json.encodeToString(rotated)) }
 
             val response = try {
                 createTestClient().get("/api/v1/todo-lists") {
                     header(HttpHeaders.Cookie, "$TEST_SESSION_COOKIE_NAME=${signedSessionCookie(sessionId)}")
                 }
             } finally {
-                onRacedRefresh = {}
+                onRefresh = {}
             }
 
             response.status shouldBe HttpStatusCode.OK
             response.setCookie().single { it.name == TEST_SESSION_COOKIE_NAME }.maxAge shouldBeExpiryIn 7.days
             Json.decodeFromString<UserSession>(storage.read(sessionId)) shouldBe rotated
+        }
+
+        test("a refresh that finishes after another request stored its own uses that request's session") {
+            val storage = RedisSessionStorage(lazyOf(application.get<StatefulRedisConnection<String, String>>()))
+            val sessionId = UUID.randomUUID().toString()
+            val session = defaultTestSession().copy(
+                refreshToken = GOOD_REFRESH_TOKEN,
+                expiration = Clock.System.now() + 2.hours,
+            )
+            val other = session.copy(
+                accessToken = "other-access-token",
+                refreshToken = "other-refresh-token",
+                expiration = Clock.System.now() + 7.days,
+            )
+            storage.write(sessionId, Json.encodeToString(session))
+            onRefresh = { storage.write(sessionId, Json.encodeToString(other)) }
+
+            val response = try {
+                createTestClient().get("/api/v1/todo-lists") {
+                    header(HttpHeaders.Cookie, "$TEST_SESSION_COOKIE_NAME=${signedSessionCookie(sessionId)}")
+                }
+            } finally {
+                onRefresh = {}
+            }
+
+            response.status shouldBe HttpStatusCode.OK
+            Json.decodeFromString<UserSession>(storage.read(sessionId)) shouldBe other
+        }
+
+        test("a logout while the session is being refreshed holds: the refresh doesn't bring it back") {
+            val storage = RedisSessionStorage(lazyOf(application.get<StatefulRedisConnection<String, String>>()))
+            val sessionId = UUID.randomUUID().toString()
+            val session = defaultTestSession().copy(
+                refreshToken = GOOD_REFRESH_TOKEN,
+                expiration = Clock.System.now() + 2.hours,
+            )
+            storage.write(sessionId, Json.encodeToString(session))
+            onRefresh = { storage.invalidate(sessionId) }
+
+            val response = try {
+                createTestClient().get("/api/v1/todo-lists") {
+                    header(HttpHeaders.Cookie, "$TEST_SESSION_COOKIE_NAME=${signedSessionCookie(sessionId)}")
+                }
+            } finally {
+                onRefresh = {}
+            }
+
+            response.status shouldBe HttpStatusCode.Unauthorized
+            response.setCookie().none { it.name == TEST_SESSION_COOKIE_NAME && it.value.isNotEmpty() } shouldBe true
+            shouldThrow<NoSuchElementException> { storage.read(sessionId) }
         }
 
         test("a refused refresh requires signing in again") {

@@ -5,7 +5,7 @@ An opinionated starting point for async web services in Kotlin and Ktor. The API
 ## Tech Stack
 
 - **Framework:** Ktor 3 (Netty), Kotlin 2 on JDK 25, Koin 4 for dependency injection
-- **API:** OpenAPI contract with Fabrikt-generated controllers and models, request validation against the spec, Kotlinx Serialization, Swagger UI at `/swagger`, RFC 9457 Problem Details
+- **API:** OpenAPI contract with Fabrikt-generated controllers and models, request validation against the spec, Kotlinx Serialization, RFC 9457 Problem Details
 - **Database:** PostgreSQL through jOOQ on R2DBC, migrations with dbmate
 - **Sessions:** Valkey through Lettuce; OAuth2 sign-in with Discord
 - **Authorization:** OpenFGA (relationship-based access control)
@@ -48,7 +48,7 @@ docs/                    topic documentation (below)
 
 Or run everything, the service included, with `docker compose up`. Compose won't start the service without `.env`.
 
-The service listens on `http://localhost:8080`, with Swagger UI at `/swagger`. Traces are recorded but exported nowhere by default; [Observability](docs/observability.md#tracing) shows how to send them to an OTLP backend.
+The service listens on `http://localhost:8080`. Traces are recorded but exported nowhere by default; [Observability](docs/observability.md#tracing) shows how to send them to an OTLP backend.
 
 ## Build & Test Commands
 
