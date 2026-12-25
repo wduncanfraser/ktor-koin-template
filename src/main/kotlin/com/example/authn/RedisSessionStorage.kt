@@ -1,6 +1,7 @@
 package com.example.authn
 
 import io.ktor.server.sessions.*
+import io.lettuce.core.ExpireArgs
 import io.lettuce.core.ExperimentalLettuceCoroutinesApi
 import io.lettuce.core.Range
 import io.lettuce.core.SetArgs
@@ -18,7 +19,8 @@ import kotlin.time.toJavaInstant
 /**
  * [SessionStorage] leveraging redis.
  * Sessions are stored with a key of "session:<session-id>". Additionally, all sessions for a given user are stored
- * under the sorted set with a key of `user:<user-id>:sessions
+ * under the sorted set with a key of `user:<user-id>:sessions`, scored by expiry in epoch milliseconds. Each write
+ * drops the expired ones, and the set expires with the user's last session.
  *
  * [redisConnection] is opened on first use, not at startup, so the service starts while Redis is down; a failed
  * attempt is retried by the next use (see [connectedTo]).
@@ -32,10 +34,17 @@ class RedisSessionStorage(
         val expiration = session.expiration.toJavaInstant()
         val expirationMillis = expiration.toEpochMilli()
         val api = connectedTo(redisConnection).coroutines()
+        val userSessions = buildUserSessionsKey(session.userId)
         // Set session with the expiration aligning with token expiration
         api.set(buildSessionKey(id), value, SetArgs.Builder.exAt(expiration))
-        // Index the session ID against the user
-        api.zadd("$USER_KEY:${session.userId}:$SESSIONS_KEY", expirationMillis.toDouble(), id)
+        // Index the session ID against the user, dropping the sessions that have expired
+        val now = System.currentTimeMillis().toDouble()
+        api.zremrangebyscore(userSessions, Range.create(Double.NEGATIVE_INFINITY, now))
+        api.zadd(userSessions, expirationMillis.toDouble(), id)
+        // The index expires with the user's last session: NX sets an expiry on an index that has none, GT extends it
+        // for a session that outlives the others, and nothing shortens it.
+        api.pexpireat(userSessions, expiration, ExpireArgs.Builder.nx())
+        api.pexpireat(userSessions, expiration, ExpireArgs.Builder.gt())
     }
 
     override suspend fun invalidate(id: String) {
