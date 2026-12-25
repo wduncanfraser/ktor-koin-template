@@ -135,7 +135,15 @@ class TodoService(
             idempotency.run(c.dsl(), idempotent, { it.toServiceError() }) {
                 coroutineBinding {
                     val todo = todoForCreate.toPersistenceModel(todoListId, userId)
-                    val savedTodo = todoRepository.insert(c, todo).mapError { it.toServiceError() }.bind()
+                    val savedTodo = todoRepository.insert(c, todo).mapError {
+                        // A todo's only constraints are its generated id and its list's foreign key: the list was
+                        // deleted after the check, before its tuples were.
+                        if (it is RepositoryError.RecordConstraintViolation) {
+                            TodoServiceError.TodoListNotFound(todoListId)
+                        } else {
+                            it.toServiceError()
+                        }
+                    }.bind()
                     authorizationService.writeTuples(listOf(
                         AuthorizationTuple.ResourceRelation(
                             child = AuthorizationResource.Todo(savedTodo.id, todoListId),

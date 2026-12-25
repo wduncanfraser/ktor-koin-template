@@ -4,10 +4,10 @@ import com.github.michaelbull.result.Err
 import com.github.michaelbull.result.Ok
 import com.github.michaelbull.result.Result
 import com.github.michaelbull.result.andThen
+import com.github.michaelbull.result.coroutines.runSuspendCatching
 import com.github.michaelbull.result.map
 import com.github.michaelbull.result.mapError
 import com.github.michaelbull.result.recoverIf
-import com.github.michaelbull.result.runCatching
 import com.github.michaelbull.result.toErrorIfNull
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.jooq.exception.DataAccessException
@@ -22,8 +22,9 @@ typealias RepositoryResult<V> = Result<V, RepositoryError>
 
 /**
  * Helper function to run DB queries inside, and wrap any thrown exceptions into a [Result].
+ * A [kotlinx.coroutines.CancellationException] is rethrown, not wrapped: a cancelled coroutine must stay cancelled.
  */
-inline fun <V> runWrappingError(block: () -> V): RepositoryResult<V> = runCatching(block).mapError {
+inline fun <V> runWrappingError(block: () -> V): RepositoryResult<V> = runSuspendCatching(block).mapError {
     // DEBUG log exception messages to help track down swallowed exceptions
     logger.debug { "runWrappingError: $it" }
     when (it) {

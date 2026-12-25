@@ -18,7 +18,8 @@ import java.util.UUID
  * Deletes every tuple involving a destroyed resource ([AuthorizationService.deleteAllTuplesFor]). Services enqueue
  * it in the transaction that deletes the row, so the row and its cleanup commit together, and the OpenFGA calls run
  * after commit, retried until they succeed. Until then the leftover tuples are harmless: listings only return
- * resources whose rows exist, and a check on a deleted one is a 404.
+ * resources whose rows exist, and a request for a deleted one passes its check but finds no row, so it's a 404
+ * (adding a todo to a deleted list fails on the list's foreign key, also a 404).
  */
 class DeleteTuplesJobHandler(private val authorizationService: AuthorizationService) : JobHandler {
     override val kind = KIND

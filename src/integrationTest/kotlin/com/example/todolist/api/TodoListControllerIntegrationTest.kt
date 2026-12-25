@@ -526,6 +526,25 @@ class TodoListControllerIntegrationTest : IntegrationTestBase({
 
             response.status shouldBe HttpStatusCode.NotFound
         }
+
+        test("returns 404 for a list deleted before its tuples") {
+            val client = createAuthenticatedTestClient()
+
+            val list = client.post(todoListsUrl()) {
+                contentType(ContentType.Application.Json)
+                setBody(CreateTodoListRequestContract(name = "Gone"))
+            }.body<TodoListResponseContract>()
+            client.delete(todoListUrl(list.id)).status shouldBe HttpStatusCode.NoContent
+
+            // The list's tuples stay until the job runs, so the check passes and the insert finds no list.
+            jobCount(DeleteTuplesJobHandler.KIND) shouldBe 1
+            val response = client.post(todoUrl(list.id)) {
+                contentType(ContentType.Application.Json)
+                setBody(CreateTodoRequestContract(name = "Late"))
+            }
+
+            response.status shouldBe HttpStatusCode.NotFound
+        }
     }
 
     context("GET /api/v1/todo-lists/{list-id}/todos") {
