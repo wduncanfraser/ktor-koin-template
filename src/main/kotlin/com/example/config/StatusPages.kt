@@ -16,6 +16,7 @@ import io.ktor.server.plugins.PayloadTooLargeException
 import io.ktor.server.plugins.UnsupportedMediaTypeException
 import io.ktor.server.plugins.callid.callId
 import io.ktor.server.plugins.statuspages.StatusPagesConfig
+import io.ktor.server.request.path
 import io.ktor.server.request.uri
 import io.ktor.server.response.respondText
 import kotlinx.serialization.json.Json
@@ -75,7 +76,7 @@ fun StatusPagesConfig.configureStatusPages() {
     exception<Throwable> { call, cause ->
         when {
             cause.isPayloadTooLarge() -> {
-                logger.debug(cause) { "Request body too large at uri ${call.request.uri}" }
+                logger.debug(cause) { "Request body too large at path ${call.request.path()}" }
                 call.respondProblem(
                     HttpStatusCode.PayloadTooLarge,
                     ProblemDetailsDefaults.BadRequest.TYPE,
@@ -86,13 +87,13 @@ fun StatusPagesConfig.configureStatusPages() {
             // The request couldn't be read: the library's message names generated classes, so only the field is
             // returned.
             cause is BadRequestException -> {
-                logger.debug(cause) { "Bad request at uri ${call.request.uri}" }
+                logger.debug(cause) { "Bad request at path ${call.request.path()}" }
                 call.respondProblem(cause.toContractViolation())
             }
 
             // No converter accepts the request's Content-Type (missing, or not application/json).
             cause is UnsupportedMediaTypeException || cause is CannotTransformContentToTypeException -> {
-                logger.debug(cause) { "Unsupported media type at uri ${call.request.uri}" }
+                logger.debug(cause) { "Unsupported media type at path ${call.request.path()}" }
                 call.respondProblem(
                     HttpStatusCode.UnsupportedMediaType,
                     ProblemDetailsDefaults.BadRequest.TYPE,
@@ -101,7 +102,7 @@ fun StatusPagesConfig.configureStatusPages() {
             }
 
             cause is OAuthProcessingException -> {
-                logger.warn(cause) { "OAuth processing failed at uri ${call.request.uri}" }
+                logger.warn(cause) { "OAuth processing failed at path ${call.request.path()}" }
                 call.respondProblem(
                     HttpStatusCode.Unauthorized,
                     ProblemDetailsDefaults.Unauthorized.TYPE,
@@ -110,7 +111,7 @@ fun StatusPagesConfig.configureStatusPages() {
             }
 
             cause is OAuthProviderUnavailableException -> {
-                logger.error(cause) { "OAuth provider unavailable at uri ${call.request.uri}" }
+                logger.error(cause) { "OAuth provider unavailable at path ${call.request.path()}" }
                 call.respondProblem(
                     HttpStatusCode.BadGateway,
                     ProblemDetailsDefaults.BadGateway.TYPE,
