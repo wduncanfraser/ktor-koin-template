@@ -35,6 +35,16 @@ const val GOOD_REFRESH_TOKEN = "good-refresh-token"
 /** A refresh token whose refresh finds Discord unavailable (a 503). */
 const val OUTAGE_REFRESH_TOKEN = "refresh-outage"
 
+/**
+ * A refresh token the stand-in refuses as already used, the way a provider that rotates refresh tokens refuses one
+ * another request has just refreshed with. It runs [onRacedRefresh] first.
+ */
+const val RACED_REFRESH_TOKEN = "raced-refresh-token"
+
+/** What the request that won the race does before [RACED_REFRESH_TOKEN] is refused: a test stores its session. */
+@Volatile
+var onRacedRefresh: suspend () -> Unit = {}
+
 /** The user the stand-in signs in. */
 const val DISCORD_USER_ID = "discord-user"
 
@@ -55,7 +65,11 @@ val discordStandInModule = module {
 private suspend fun MockRequestHandleScope.discord(request: HttpRequestData): HttpResponseData {
     val path = request.url.encodedPath
     return when {
-        path.endsWith("/oauth2/token") -> token(parseQueryString(String(request.body.toByteArray())))
+        path.endsWith("/oauth2/token") -> {
+            val form = parseQueryString(String(request.body.toByteArray()))
+            if (form["refresh_token"] == RACED_REFRESH_TOKEN) onRacedRefresh()
+            token(form)
+        }
         path.endsWith("me") -> identity(request.headers[HttpHeaders.Authorization])
         else -> respondError(HttpStatusCode.NotFound)
     }

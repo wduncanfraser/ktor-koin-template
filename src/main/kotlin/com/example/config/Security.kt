@@ -2,11 +2,13 @@ package com.example.config
 
 import com.example.authn.DiscordOAuthProvider
 import com.example.authn.OAuthProcessingException
+import com.example.authn.adoptStoredSession
 import com.example.authn.RedisSessionStorage
 import com.example.authn.SessionSummary
 import com.example.authn.consumeOAuthStateCookie
 import com.example.authn.setOAuthStateCookie
 import com.example.authn.saveRefreshedSession
+import com.example.authn.storedSession
 import com.example.authn.startSession
 import com.example.authn.userSessionCookie
 import com.example.authn.UserSession
@@ -72,10 +74,19 @@ fun Application.configureSecurity(authConfig: AuthenticationConfig) {
                             logger.warn(e) { "Token refresh unavailable for userId=${session.userId}, session kept" }
                             session
                         } catch (e: OAuthProcessingException) {
-                            logger.warn(e) {
-                                "Token refresh refused for userId=${session.userId}, re-authentication required"
-                            }
-                            null
+                            // Another request may have refreshed the session first, and a provider that rotates
+                            // refresh tokens refuses the used one: then use that request's session. A refusal that
+                            // comes before it has stored the session is still a 401.
+                            storedSession(sessionStorage)
+                                ?.takeIf { it.refreshToken != session.refreshToken }
+                                ?.also { adoptStoredSession(it) }
+                                ?: run {
+                                    logger.warn(e) {
+                                        "Token refresh refused for userId=${session.userId}, " +
+                                            "re-authentication required"
+                                    }
+                                    null
+                                }
                         }
                     }
                     session.isExpiredOrExpiringSoon() -> null
