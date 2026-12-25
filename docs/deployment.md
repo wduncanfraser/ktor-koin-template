@@ -30,6 +30,18 @@ By default the image waits for the database, then runs `dbmate migrate --strict`
 
 Compose, CI and the integration tests all use this image, so its `FROM` line is the only place the dbmate version is pinned. Compose changes it for development: it mounts the working tree's `db/` and writes `db/schema.sql` back after migrating.
 
+## Shutdown
+
+- **What happens.** On `SIGTERM` the service stops taking new requests. In-flight requests get `KTOR_SHUTDOWN_GRACE_PERIOD` (5 seconds) to finish, and are stopped at `KTOR_SHUTDOWN_TIMEOUT` (15 seconds). Running jobs get the grace period too; a job still running then is stopped, and another replica runs it again once its lease passes.
+- **A delay before stopping.** On Kubernetes, a pod is removed from the load balancer at about the same time it gets `SIGTERM`, so a few requests can still arrive after shutdown starts. Add a short delay before the signal, with Kubernetes's built-in `sleep` action:
+  ```yaml
+  lifecycle:
+    preStop:
+      sleep:
+        seconds: 5
+  ```
+- **Grace period.** Kubernetes kills the pod after `terminationGracePeriodSeconds` (default 30). Keep it longer than the `preStop` delay plus the shutdown timeout. The defaults fit: 5 + 15 seconds.
+
 ## Health probes
 
 - **Which endpoint.** On Kubernetes, point the `livenessProbe` at `/health/live`, and the `readinessProbe` (and a `startupProbe`, if you use one) at `/health/ready`.

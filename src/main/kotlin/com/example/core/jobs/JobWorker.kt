@@ -57,6 +57,9 @@ private const val MIN_JITTER = 0.5
 /** Backoff doubles per attempt until [MAX_BACKOFF]: 2^12 s is past it. */
 private const val MAX_BACKOFF_EXPONENT = 12
 
+/** The longest a worker loop waits between claims while they keep failing (the database is down). */
+private val MAX_CLAIM_WAIT = 30.seconds
+
 /**
  * The delay before retrying a job that has failed [attempts] times: 2^attempts seconds, at most an hour, scaled by a
  * random 50–100% so jobs that failed together don't retry together.
@@ -67,8 +70,16 @@ fun backoff(attempts: Int, random: Random = Random.Default): Duration {
 }
 
 /**
+ * How long a worker loop waits after a failed claim, given the wait after the previous one: twice as long, at most
+ * [MAX_CLAIM_WAIT]. A loop's first failure waits the poll interval; a successful claim starts over. An outage is then
+ * logged a few times a minute, not on every poll.
+ */
+fun nextClaimWait(previous: Duration): Duration = (previous * 2).coerceAtMost(MAX_CLAIM_WAIT)
+
+/**
  * Runs due jobs with the [handlers] for their kinds. [JobsConfig.workers] loops each claim and run one job at a time,
- * and look again after [JobsConfig.pollIntervalDuration] when none is due.
+ * and look again after [JobsConfig.pollIntervalDuration] when none is due. While claims fail, a loop waits longer each
+ * time ([nextClaimWait]).
  *
  * A claim leases a job for the longest handler timeout plus [LEASE_MARGIN]; a job whose worker stopped is reclaimed
  * once that passes.
@@ -112,8 +123,16 @@ class JobWorker(
         }
         repeat(config.workers) {
             launch {
+                var failedWait: Duration? = null
                 while (isActive && !stopping.get()) {
-                    if (runDue(1) == 0) delay(config.pollIntervalDuration)
+                    val ran = claimAndRun(1)
+                    if (ran == null) {
+                        failedWait = failedWait?.let(::nextClaimWait) ?: config.pollIntervalDuration
+                        delay(failedWait)
+                    } else {
+                        failedWait = null
+                        if (ran == 0) delay(config.pollIntervalDuration)
+                    }
                 }
             }
         }
@@ -148,12 +167,15 @@ class JobWorker(
      * loops therefore claim one job at a time: a slow job holds only its own loop. Calling this with a larger
      * [limit] suits tests and one-off runs, not a worker loop.
      */
-    suspend fun runDue(limit: Int): Int {
+    suspend fun runDue(limit: Int): Int = claimAndRun(limit) ?: 0
+
+    /** [runDue], but returns null when the claim failed, so a loop can wait longer. */
+    private suspend fun claimAndRun(limit: Int): Int? {
         if (!registered.get()) registerSchedules()
         val jobs = repository.claim(dsl, handlers.keys, limit, lease)
             .onErr { logger.error(it.cause) { "Couldn't claim jobs" } }
             .get()
-            .orEmpty()
+            ?: return null
         coroutineScope { jobs.map { async { run(it) } }.awaitAll() }
         return jobs.size
     }
