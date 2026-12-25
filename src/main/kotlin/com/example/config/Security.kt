@@ -69,8 +69,16 @@ fun Application.configureSecurity(authConfig: AuthenticationConfig) {
                                 authConfig.oAuth.clientId,
                                 authConfig.oAuth.clientSecret,
                             )
-                            saveRefreshedSession(sessionStorage, newSession)
-                            newSession
+                            if (saveRefreshedSession(sessionStorage, session.refreshToken, newSession)) {
+                                newSession
+                            } else {
+                                // The stored session changed during the refresh: a logout deleted it, so the 401
+                                // stands, or another request refreshed it first, so use that one.
+                                sessionRefreshedElsewhere(sessionStorage, session) ?: run {
+                                    logger.info { "Session of userId=${session.userId} ended during its refresh" }
+                                    null
+                                }
+                            }
                         } catch (e: OAuthProviderUnavailableException) {
                             // The session hasn't expired, so keep it; a later request refreshes it.
                             logger.warn(e) { "Token refresh unavailable for userId=${session.userId}, session kept" }
@@ -79,16 +87,12 @@ fun Application.configureSecurity(authConfig: AuthenticationConfig) {
                             // Another request may have refreshed the session first, and a provider that rotates
                             // refresh tokens refuses the used one: then use that request's session. A refusal that
                             // comes before it has stored the session is still a 401.
-                            storedSession(sessionStorage)
-                                ?.takeIf { it.refreshToken != session.refreshToken }
-                                ?.also { adoptStoredSession(it) }
-                                ?: run {
-                                    logger.warn(e) {
-                                        "Token refresh refused for userId=${session.userId}, " +
-                                            "re-authentication required"
-                                    }
-                                    null
+                            sessionRefreshedElsewhere(sessionStorage, session) ?: run {
+                                logger.warn(e) {
+                                    "Token refresh refused for userId=${session.userId}, re-authentication required"
                                 }
+                                null
+                            }
                         }
                     }
                     // Nothing to refresh it with: use it until it expires.
@@ -184,6 +188,17 @@ private fun ApplicationCall.oauthCallbackFailed(
     if (cause is OAuth2RedirectError) consumeOAuthStateCookie(null, secureCookies)
     throw oauthCallbackFailure(cause)
 }
+
+/**
+ * The session another request stored under this call's session id since [loaded] was read, with a new refresh token,
+ * which this call then uses; null if it's gone or still has [loaded]'s refresh token.
+ */
+private suspend fun ApplicationCall.sessionRefreshedElsewhere(
+    storage: RedisSessionStorage,
+    loaded: UserSession,
+): UserSession? = storedSession(storage)
+    ?.takeIf { it.refreshToken != loaded.refreshToken }
+    ?.also { adoptStoredSession(it) }
 
 private fun authenticationRequired() = ProblemDetailsException(
     type = ProblemDetailsDefaults.Unauthorized.TYPE,

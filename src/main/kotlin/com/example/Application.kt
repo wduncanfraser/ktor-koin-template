@@ -13,7 +13,6 @@ import com.example.config.warmupDatabase
 import io.ktor.server.application.*
 import io.ktor.server.netty.*
 import io.ktor.server.plugins.statuspages.*
-import io.ktor.server.plugins.swagger.*
 import io.ktor.server.routing.*
 import org.slf4j.LoggerFactory
 import kotlin.system.exitProcess
@@ -45,7 +44,6 @@ fun Application.module() {
     configureJobs()
 
     routing {
-        swaggerUI(path = "swagger", swaggerFile = "openapi/todo.yaml")
         apiRoutes()
     }
 }

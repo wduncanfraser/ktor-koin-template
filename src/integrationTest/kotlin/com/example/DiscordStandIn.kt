@@ -43,13 +43,16 @@ const val RATE_LIMITED_REFRESH_TOKEN = "refresh-rate-limited"
 
 /**
  * A refresh token the stand-in refuses as already used, the way a provider that rotates refresh tokens refuses one
- * another request has just refreshed with. It runs [onRacedRefresh] first.
+ * another request has just refreshed with.
  */
 const val RACED_REFRESH_TOKEN = "raced-refresh-token"
 
-/** What the request that won the race does before [RACED_REFRESH_TOKEN] is refused: a test stores its session. */
+/**
+ * Runs during a refresh, before the stand-in answers: what happens while Discord handles it, such as another request
+ * storing its refreshed session, or a logout.
+ */
 @Volatile
-var onRacedRefresh: suspend () -> Unit = {}
+var onRefresh: suspend () -> Unit = {}
 
 /** The user the stand-in signs in. */
 const val DISCORD_USER_ID = "discord-user"
@@ -73,7 +76,7 @@ private suspend fun MockRequestHandleScope.discord(request: HttpRequestData): Ht
     return when {
         path.endsWith("/oauth2/token") -> {
             val form = parseQueryString(String(request.body.toByteArray()))
-            if (form["refresh_token"] == RACED_REFRESH_TOKEN) onRacedRefresh()
+            if (form["grant_type"] == "refresh_token") onRefresh()
             token(form)
         }
         path.endsWith("me") -> identity(request.headers[HttpHeaders.Authorization])

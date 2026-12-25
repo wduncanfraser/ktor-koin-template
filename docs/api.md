@@ -9,7 +9,7 @@ The API is defined first, as an OpenAPI contract, and the code follows from it. 
 3. Run `./gradlew generateApi`. Fabrikt generates the controller interfaces and models into `src/generated/`; never edit those either.
 4. Implement any new operation in its controller, and bump `info.version` (see [Versioning](#versioning)).
 
-Swagger UI serves the bundled spec at `/swagger`.
+To browse the API, open the bundled spec in any OpenAPI viewer.
 
 ## Request checks
 
