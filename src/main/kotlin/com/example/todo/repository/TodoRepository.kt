@@ -127,7 +127,7 @@ class TodoRepository {
             .where(TODO.ID.eq(id).and(TODO.TODO_LIST_ID.eq(todoListId)))
             .let { query ->
                 if (lockRecords) {
-                    query.forUpdate()
+                    query.forNoKeyUpdate()
                     // TODO: Wait with R2DBC leads to failed queries
                     //    .wait(lockWait.seconds.toInt())
                 } else {
