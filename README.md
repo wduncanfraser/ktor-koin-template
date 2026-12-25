@@ -1,6 +1,6 @@
 # ktor-koin-template
 
-An opinionated Ktor template for async Kotlin web services. Encodes an API-first approach, domain-centric architecture inspired by practical elements of DDD and Onion Architecture, and typed error handling with `kotlin-result`. Intended as a starting point for new services rather than a tutorial project.
+An opinionated starting point for async web services in Kotlin and Ktor. The API is defined first, as an OpenAPI contract. Business logic works on domain models, with ideas borrowed from DDD and Onion Architecture, and errors are typed with `kotlin-result`. The example domain is a small todo API: todo lists, and the todos in them.
 
 ## Tech Stack
 
@@ -34,26 +34,21 @@ docs/                    topic documentation (below)
 
 ## Running Locally
 
-Signing in needs a Discord application (Discord Developer Portal → Applications) with
-`http://localhost:8080/callback` as a redirect URL. Copy `.env.example` to `.env` (git-ignored), fill in the
-credentials, and set `AUTHENTICATION_SESSIONSIGNINGKEY` to a new key from `openssl rand -hex 32`. Compose won't start the app without `.env`; `./gradlew run` doesn't read it, so export it first:
-`set -a; . ./.env; set +a`.
+1. Create a Discord application (Discord Developer Portal → Applications) with `http://localhost:8080/callback` as a redirect URL.
+2. Copy `.env.example` to `.env` (it's git-ignored). Fill in the Discord credentials, and set `AUTHENTICATION_SESSIONSIGNINGKEY` to a new key from `openssl rand -hex 32`.
+3. Start the dependencies (Postgres, Valkey, OpenFGA), run the migrations and provision OpenFGA:
+   ```bash
+   docker compose up db valkey dbmate openfga-migrate openfga fga-provision
+   ```
+4. Export `.env`, which `./gradlew run` doesn't read, and run the service:
+   ```bash
+   set -a; . ./.env; set +a
+   ./gradlew run
+   ```
 
-```bash
-# Start dependencies (DB, Redis, OpenFGA, run migrations)
-docker compose up db valkey dbmate openfga-migrate openfga fga-provision
+Or run everything, the service included, with `docker compose up`. Compose won't start the service without `.env`.
 
-# Run the app
-./gradlew run
-```
-
-Or run the full stack:
-
-```bash
-docker compose up
-```
-
-App starts on `http://localhost:8080`. Swagger UI at `http://localhost:8080/swagger`. Tracing is instrumented but exports nowhere by default — see [Observability](docs/observability.md) to send traces to an OTLP backend.
+The service listens on `http://localhost:8080`, with Swagger UI at `/swagger`. Traces are recorded but exported nowhere by default; [Observability](docs/observability.md#tracing) shows how to send them to an OTLP backend.
 
 ## Build & Test Commands
 
@@ -100,28 +95,33 @@ Settings come from environment variables (read by `src/main/resources/applicatio
 | `AUTHENTICATION_OAUTH_POSTLOGINREDIRECTURL` | `http://localhost:5173` | Where the browser goes after signing in |
 | `OTEL_*` | export off | Standard OpenTelemetry SDK settings; see [Observability](docs/observability.md) |
 
-**Browser and service callers.** `CORS_ALLOWEDHOSTS` only decides which browser origins may read the API's responses; it isn't access control, authentication is. Requests from other origins are still served, without CORS headers, and tools and other services don't send `Origin` at all. Leave it unset for a service no browser calls; `.env.example` and `compose.yaml` set the Vite dev server's origin. The session is a cookie from the Discord sign-in, which suits a web client: a service called by other services would authenticate them another way, such as bearer tokens or mTLS, which the template doesn't include.
+**Browser and service callers.**
+
+- `CORS_ALLOWEDHOSTS` only decides which browser origins may read the API's responses. It isn't access control; authentication is. Requests from other origins are still served, without CORS headers, and tools and other services don't send `Origin` at all.
+- Leave it unset for a service no browser calls. `.env.example` and `compose.yaml` set the Vite dev server's origin.
+- The session is a cookie from the Discord sign-in, which suits a web client. A service called by other services would authenticate them another way, such as bearer tokens or mTLS, which the template doesn't include.
 
 ## API at a glance
 
-Every error is RFC 9457 Problem Details (`application/problem+json`): `type`, `title` (the status text), `status`, `detail`, `instance` (`urn:request:<request id>`) and, on a 400 or 422, `errors`. The error items, request validation and versioning rules are in [API](docs/api.md).
+Every error is an RFC 9457 Problem Details body (`application/problem+json`). Its `type` says what kind of error it is; the other members and the error items are described in [API](docs/api.md#errors).
 
 | Status | `type` (under `https://example.com/errors/`) | When |
 |---|---|---|
 | 400 | `bad-request` | The request doesn't match the contract: malformed JSON, a missing field, a wrong type, an unparsable parameter, a name that's empty or over 255 characters (code points, so an emoji counts once), an empty description, a `pageSize` outside 1–100, a `page` below 1, an `Idempotency-Key` that's empty or over 255 characters, or an `If-Match` that isn't `*` or a list of entity tags |
 | 401 | `unauthorized` | No valid session (`Authentication required`), or sign-in failed (`/callback`: a mismatched `state`, denied consent, a code Discord rejects) |
-| 403 | `forbidden` | The user can read the resource but lacks the permission |
-| 404 | `not-found` | The resource doesn't exist, the user can't read it, or the id isn't a hyphenated UUID (any case) |
+| 403 | `forbidden` | The user can read the resource but lacks the permission: `Forbidden: missing 'can_write' on listId=<id>` |
+| 404 | `not-found` | The resource doesn't exist, the user can't read it, or the id isn't a hyphenated UUID (any case): `Todo list not found: listId=<id>` |
 | 405 | `bad-request` | The path doesn't define the method; the `Allow` header lists the ones it does |
-| 413 | `bad-request` | The body is over `SERVER_MAX_BODY_BYTES`, whether or not it declares its length |
 | 412 | `precondition-failed` | The `If-Match` doesn't match the resource's current version (see [Concurrent updates](docs/concurrency.md)) |
+| 413 | `bad-request` | The body is over `SERVER_MAX_BODY_BYTES`, whether or not it declares its length |
 | 415 | `bad-request` | The body isn't `application/json` |
 | 422 | `idempotency-key-reused` | The `Idempotency-Key` was already used for a different request (see [Idempotency keys](docs/idempotency.md)) |
 | 422 | `unprocessable-entity` | A rule the contract can't express, such as uniqueness or a date relative to now. The template has none yet: its field rules are in the contract, and the services check them again for callers that bypass HTTP |
-| 500 | `server-error` | Anything unexpected. The cause is logged, never returned. |
+| 500 | `server-error` | Anything unexpected, including a lock wait that times out. The cause is logged, never returned. |
 | 502 | `bad-gateway` | Discord couldn't be reached or failed during sign-in (`/callback`) |
 
-A request to `/api/v1` or `/sessions` without a valid session gets a 401, before routing; a frontend sends the user to `/login` itself ([Authentication](docs/authentication.md)). Every response carries `X-Request-Id`: the client's, if it sent a well-formed one (1–128 of `A-Z a-z 0-9 . _ + / = -`), otherwise a generated one. Log lines written during the request carry it.
+- **Sessions.** A request to `/api/v1` or `/sessions` without a valid session gets a 401, before routing. The service never redirects to `/login`; a frontend sends the user there itself ([Authentication](docs/authentication.md)).
+- **Request ids.** Every response carries `X-Request-Id`. It's the client's, if the client sent a well-formed one (1–128 of `A-Z a-z 0-9 . _ + / = -`), and a generated one otherwise. Log lines written during the request carry it too.
 
 ## Documentation
 
