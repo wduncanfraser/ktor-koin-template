@@ -5,6 +5,7 @@ import com.github.michaelbull.result.Err
 import com.github.michaelbull.result.Ok
 import com.github.michaelbull.result.Result
 import com.github.michaelbull.result.onErr
+import dev.openfga.sdk.api.client.ApiClient
 import dev.openfga.sdk.api.client.OpenFgaClient
 import dev.openfga.sdk.api.client.model.ClientCheckRequest
 import dev.openfga.sdk.api.client.model.ClientListObjectsRequest
@@ -16,6 +17,7 @@ import dev.openfga.sdk.api.client.model.ClientWriteStatus
 import dev.openfga.sdk.api.configuration.ClientCheckOptions
 import dev.openfga.sdk.api.configuration.ClientConfiguration
 import dev.openfga.sdk.api.configuration.ClientListObjectsOptions
+import dev.openfga.sdk.api.configuration.ClientListStoresOptions
 import dev.openfga.sdk.api.configuration.ClientReadOptions
 import dev.openfga.sdk.api.configuration.ClientWriteOptions
 import dev.openfga.sdk.api.model.WriteRequestDeletes
@@ -26,12 +28,16 @@ import io.github.oshai.kotlinlogging.KotlinLogging
 import io.opentelemetry.api.trace.SpanKind
 import io.opentelemetry.api.trace.StatusCode
 import io.opentelemetry.api.trace.Tracer
+import io.opentelemetry.context.Context
+import io.opentelemetry.context.propagation.TextMapPropagator
 import io.opentelemetry.extension.kotlin.asContextElement
 import kotlinx.coroutines.future.await
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.net.http.HttpRequest
 import java.util.UUID
+import java.util.function.Consumer
 
 private val logger = KotlinLogging.logger {}
 
@@ -52,9 +58,13 @@ private const val MAX_TUPLES_PER_WRITE = 100
 class OpenFgaAuthorizationService(
     openFgaConfig: OpenFgaConfig,
     private val tracer: Tracer,
+    propagator: TextMapPropagator,
 ) : AuthorizationService {
     private val clientConfig = ClientConfiguration().apiUrl(openFgaConfig.apiUrl)
-    private val client = OpenFgaClient(clientConfig)
+
+    // Every request carries the trace context, so OpenFGA's own spans can join the caller's trace.
+    private val client =
+        OpenFgaClient(clientConfig, ApiClient().setRequestInterceptor(traceContextInjector(propagator)))
     private val model = PinnedModel(openFgaConfig, clientConfig, client)
 
     /** The pinned authorization model's id, resolving it (and the store) first if this is the first use. */
@@ -340,15 +350,23 @@ private class PinnedModel(
         resolved ?: resolution.withLock { resolved ?: resolve().also { resolved = it } }
 
     private suspend fun resolve(): ResolvedModel {
-        // Prefer an explicitly configured store id; store names are not unique, so name-based
-        // resolution (below) is only a dev/test convenience. See OpenFgaConfig.storeId.
-        val storeId = config.storeId?.takeIf { it.isNotBlank() }
-            ?: client.listStores().await().stores.firstOrNull { it.name == config.storeName }?.id
-            ?: error("OpenFGA store '${config.storeName}' not found — run provisioning")
+        // Prefer an explicitly configured store id; store names are not unique, so resolving by name is only a
+        // dev/test convenience. See OpenFgaConfig.storeId.
+        val storeId = config.storeId?.takeIf { it.isNotBlank() } ?: storeIdByName()
         clientConfig.storeId(storeId)
         val model = client.readLatestAuthorizationModel().await().authorizationModel
             ?: error("OpenFGA store '${config.storeName}' has no authorization model — run provisioning")
         return ResolvedModel(model.id, childLinks(model))
+    }
+
+    /** The id of the one store named [OpenFgaConfig.storeName]. None, or more than one, is a configuration error. */
+    private suspend fun storeIdByName(): String {
+        val name = config.storeName
+        val matches = client.listStores(ClientListStoresOptions().name(name)).await().stores.filter { it.name == name }
+        check(matches.size <= 1) {
+            "${matches.size} OpenFGA stores are named '$name'; set OPENFGA_STOREID to choose one"
+        }
+        return matches.singleOrNull()?.id ?: error("OpenFGA store '$name' not found — run provisioning")
     }
 }
 
@@ -392,4 +410,12 @@ private fun AuthorizationTuple.toClientTupleKeyWithoutCondition(): ClientTupleKe
         .user(parent.toFgaObject())
         .relation(relation)
         ._object(child.toFgaObject())
+}
+
+/**
+ * Puts the current trace context (an `openfga.*` span, while one runs) on each OpenFGA request. The SDK builds the
+ * request on the calling thread, where the caller's coroutine has made its span current.
+ */
+internal fun traceContextInjector(propagator: TextMapPropagator) = Consumer<HttpRequest.Builder> { request ->
+    propagator.inject(Context.current(), request) { carrier, key, value -> carrier?.setHeader(key, value) }
 }
