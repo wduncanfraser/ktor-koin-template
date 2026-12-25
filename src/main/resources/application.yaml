@@ -12,7 +12,7 @@ server:
   maxBodyBytes: ${SERVER_MAX_BODY_BYTES:1048576}
 cors:
   # Unset, no origin is allowed: a service that no browser calls needs none.
-  allowedHosts: ${CORS_ALLOWEDHOSTS:}
+  allowedOrigins: ${CORS_ALLOWEDORIGINS:}
 authentication:
   sessionCookieName: ${AUTHENTICATION_SESSIONCOOKIENAME:example-cookie-id}
   sessionSigningKey: ${AUTHENTICATION_SESSIONSIGNINGKEY}

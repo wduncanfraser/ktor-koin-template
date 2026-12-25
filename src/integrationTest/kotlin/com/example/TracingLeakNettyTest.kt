@@ -66,7 +66,7 @@ class TracingLeakNettyTest : FunSpec({
                 redisConfig = IntegrationTestBase.redisConfig(),
                 openFgaConfig = IntegrationTestBase.openFgaConfig(),
                 authConfig = IntegrationTestBase.testAuthConfig(),
-                corsConfig = CorsConfig(allowedHosts = "localhost:5173"),
+                corsConfig = CorsConfig(allowedOrigins = "http://localhost:5173"),
                 openTelemetry = openTelemetry,
             )
         }

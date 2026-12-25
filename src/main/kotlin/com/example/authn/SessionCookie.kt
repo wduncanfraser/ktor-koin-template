@@ -13,9 +13,10 @@ private val SessionExpiration = AttributeKey<Instant>("SessionExpiration")
  * Registers the [UserSession] cookie: it carries the session id, signed with [signingKey], and the session itself is
  * kept in [storage].
  *
- * It's Ktor's `cookie(name, storage)` provider, except for the cookie's lifetime. Ktor's `Max-Age` is fixed; this
- * cookie expires when its session does, since the session's stored record expires then too and a cookie that outlived
- * it would only get a 401. [configure] sets the cookie's other attributes.
+ * It's Ktor's `cookie(name, storage)` provider, except for two things. A sign-in gets a new session id
+ * ([startSession]). And Ktor's `Max-Age` is fixed, where this cookie expires when its session does: the session's
+ * stored record expires then too, and a cookie that outlived it would only get a 401. [configure] sets the cookie's
+ * other attributes.
  */
 fun SessionsConfig.userSessionCookie(
     name: String,
@@ -23,11 +24,7 @@ fun SessionsConfig.userSessionCookie(
     signingKey: ByteArray,
     configure: CookieConfiguration.() -> Unit,
 ) {
-    val tracker = ExpiryRecordingTracker(
-        SessionTrackerById(UserSession::class, defaultSessionSerializer<UserSession>(), storage) { _: ApplicationCall ->
-            generateSessionId()
-        },
-    )
+    val tracker = UserSessionTracker(storage, defaultSessionSerializer<UserSession>())
     val transport = SessionExpiryCookieTransport(
         name,
         CookieConfiguration().apply(configure),
@@ -36,14 +33,58 @@ fun SessionsConfig.userSessionCookie(
     register(SessionProvider(name, UserSession::class, transport, tracker))
 }
 
-/** Ktor's tracker, which also records each stored session's expiry for [SessionExpiryCookieTransport]. */
-private class ExpiryRecordingTracker(
-    private val delegate: SessionTracker<UserSession>,
-) : SessionTracker<UserSession> by delegate {
+/** The id of the session this call loaded or stored. */
+private val SessionId = AttributeKey<String>("UserSessionId")
+
+/** Marks the call as a sign-in, so [UserSessionTracker] stores its session under a new id. */
+private val SignIn = AttributeKey<Unit>("SignIn")
+
+/**
+ * Sets [session] as the browser's new session after a sign-in. It always gets a new id: reusing the id of the session
+ * the browser already had would let someone who planted their own session cookie in it take over the account that
+ * signs in (session fixation).
+ */
+fun ApplicationCall.startSession(session: UserSession) {
+    attributes.put(SignIn, Unit)
+    sessions.set(session)
+}
+
+/**
+ * Ktor's `SessionTrackerById`, with two changes. A sign-in ([startSession]) gets a new id, where Ktor's would keep the
+ * id of the session the call loaded. And it records each stored session's expiry for [SessionExpiryCookieTransport].
+ */
+private class UserSessionTracker(
+    private val storage: SessionStorage,
+    private val serializer: SessionSerializer<UserSession>,
+) : SessionTracker<UserSession> {
+    override suspend fun load(call: ApplicationCall, transport: String?): UserSession? {
+        val id = transport ?: return null
+        val stored = try {
+            storage.read(id)
+        } catch (@Suppress("SwallowedException") _: NoSuchElementException) {
+            // The session expired or was deleted: the cookie is stale, the same as no cookie.
+            null
+        }
+        return stored?.let { serializer.deserialize(it) }?.also { call.attributes.put(SessionId, id) }
+    }
+
     override suspend fun store(call: ApplicationCall, value: UserSession): String {
         call.attributes.put(SessionExpiration, value.expiration)
-        return delegate.store(call, value)
+        val loaded = call.attributes.getOrNull(SessionId)
+        val id = if (loaded != null && SignIn !in call.attributes) {
+            loaded
+        } else {
+            generateSessionId().also { call.attributes.put(SessionId, it) }
+        }
+        storage.write(id, serializer.serialize(value))
+        return id
     }
+
+    override suspend fun clear(call: ApplicationCall) {
+        call.attributes.takeOrNull(SessionId)?.let { storage.invalidate(it) }
+    }
+
+    override fun validate(value: UserSession) = Unit
 }
 
 /**

@@ -6,6 +6,7 @@ import com.example.authn.RedisSessionStorage
 import com.example.authn.SessionSummary
 import com.example.authn.consumeOAuthStateCookie
 import com.example.authn.setOAuthStateCookie
+import com.example.authn.startSession
 import com.example.authn.userSessionCookie
 import com.example.authn.UserSession
 import com.example.core.api.ProblemDetailsDefaults
@@ -148,7 +149,7 @@ private fun Route.oauthRoutes(
                 val principal: OAuthAccessTokenResponse.OAuth2 = call.authentication.principal()
                     ?: throw OAuthProcessingException("Access token is null in OAuth2 payload")
                 val session = discordOAuthProvider.buildUserSession(principal)
-                call.sessions.set(session)
+                call.startSession(session)
                 call.respondRedirect(postLoginRedirectUrl)
             }
         }

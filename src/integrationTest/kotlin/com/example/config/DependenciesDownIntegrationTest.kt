@@ -36,7 +36,7 @@ class DependenciesDownIntegrationTest : FunSpec({
                         storeId = null,
                     ),
                     authConfig = testAuthConfig(),
-                    corsConfig = CorsConfig(allowedHosts = ""),
+                    corsConfig = CorsConfig(allowedOrigins = ""),
                 )
             }
 
