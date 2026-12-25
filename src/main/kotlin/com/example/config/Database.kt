@@ -32,9 +32,6 @@ import kotlin.time.toJavaDuration
 private val logger = KotlinLogging.logger {}
 
 /**
- * Method to run a noop query in jooq. This triggers all jooq class loading
- */
-/**
  * Opens the pool's connections in the background. Startup doesn't wait for Postgres: if it's down, the service still
  * starts, `/health/ready` reports it unready, and connections open once it answers.
  */
