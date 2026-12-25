@@ -7,6 +7,8 @@ import com.example.IDENTITY_OUTAGE_CODE
 import com.example.IntegrationTestBase
 import com.example.OUTAGE_REFRESH_TOKEN
 import com.example.RACED_REFRESH_TOKEN
+import com.example.RATE_LIMITED_CODE
+import com.example.RATE_LIMITED_REFRESH_TOKEN
 import com.example.onRacedRefresh
 import com.example.TOKEN_OUTAGE_CODE
 import com.example.core.api.ProblemDetailsDefaults
@@ -204,8 +206,8 @@ class SecurityIntegrationTest : IntegrationTestBase({
             response.setCookie().single { it.name == "oauth_state" }.value shouldBe ""
         }
 
-        test("Discord failing to answer is a 502 Problem") {
-            for (code in listOf(TOKEN_OUTAGE_CODE, IDENTITY_OUTAGE_CODE)) {
+        test("Discord failing to answer, or rate-limiting, is a 502 Problem") {
+            for (code in listOf(TOKEN_OUTAGE_CODE, RATE_LIMITED_CODE, IDENTITY_OUTAGE_CODE)) {
                 val response = callback(code)
 
                 response.status shouldBe HttpStatusCode.BadGateway
@@ -243,15 +245,17 @@ class SecurityIntegrationTest : IntegrationTestBase({
             reissued.maxAge shouldBeExpiryIn 7.days
         }
 
-        test("one near expiry is kept when Discord can't be reached to refresh it") {
-            val cookie = cookieFor(OUTAGE_REFRESH_TOKEN, 2.hours)
+        test("one near expiry is kept when Discord can't be reached, or rate-limits, to refresh it") {
+            for (refreshToken in listOf(OUTAGE_REFRESH_TOKEN, RATE_LIMITED_REFRESH_TOKEN)) {
+                val cookie = cookieFor(refreshToken, 2.hours)
 
-            val response = createTestClient().get("/api/v1/todo-lists") {
-                header(HttpHeaders.Cookie, "$TEST_SESSION_COOKIE_NAME=$cookie")
+                val response = createTestClient().get("/api/v1/todo-lists") {
+                    header(HttpHeaders.Cookie, "$TEST_SESSION_COOKIE_NAME=$cookie")
+                }
+
+                response.status shouldBe HttpStatusCode.OK
+                response.setCookie().none { it.name == TEST_SESSION_COOKIE_NAME } shouldBe true
             }
-
-            response.status shouldBe HttpStatusCode.OK
-            response.setCookie().none { it.name == TEST_SESSION_COOKIE_NAME } shouldBe true
         }
 
         test("one far from expiry keeps its cookie") {
