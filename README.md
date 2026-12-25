@@ -139,3 +139,5 @@ Every error is an RFC 9457 Problem Details body (`application/problem+json`). It
 | [Deployment](docs/deployment.md) | The service and migrations images, health probes |
 | [Testing](docs/testing.md) | Unit, integration and load tests |
 | [Continuous integration](docs/ci.md) | The CI jobs, the merge queue, Dependabot and image pins |
+
+It's one of a set of templates built on the same foundations; see [templates](https://github.com/wduncanfraser/templates).

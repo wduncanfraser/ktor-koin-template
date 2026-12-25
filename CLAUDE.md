@@ -109,13 +109,9 @@ The service image (`Dockerfile`) sets `JAVA_TOOL_OPTIONS` (heap 75% of the conta
 
 Image tags live in `compose.yaml` and the Dockerfiles (Dependabot-tracked; `redocly/cli`, used by `contracts/*.sh`, is a `compose.yaml` service under the `tools` profile) and are copied into `IntegrationTestBase` and workflow `services:`. `scripts/check-image-pins.sh` fails CI if a copy differs; `--fix` rewrites the copies. Change an image tag in `compose.yaml`/the Dockerfile first, then run `scripts/check-image-pins.sh --fix`.
 
-## Ported templates
+## The other templates
 
-go-service-template and rust-service-template serve the same API on the same database schema. Each has a
-`docs/kotlin-parity.md` listing the files kept identical with this repository (`contracts/`, `db/migrations/`,
-`db/Dockerfile`, `fga/`, `e2e/`, `.env.example`, ...) and the deliberate behavioral differences. A change to a shared
-file or to behavior listed there belongs in the ports too. Comparisons with the ports belong only in their parity docs:
-the README, `docs/` and the code comments describe this template on its own.
+go-service-template and rust-service-template serve the same API on the same database schema, and svelte-template is a frontend for it. The [templates](https://github.com/wduncanfraser/templates) repository explains the foundations they share, and lists them. Its `docs/backends.md` lists the files kept identical across the backends (`contracts/`, `db/migrations/`, `db/Dockerfile`, `fga/`, `e2e/`, `.env.example`, ...) and the deliberate behavioral differences, and its drift check reports shared files that differ. A change to a shared file or to behavior listed there belongs in the other backends too, and a contract change also in svelte-template's copy of the spec. Comparisons with the other templates belong only in that doc: the README, `docs/` and the code comments describe this template on its own.
 
 ## Documentation
 
