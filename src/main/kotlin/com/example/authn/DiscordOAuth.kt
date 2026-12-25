@@ -70,7 +70,7 @@ class DiscordOAuthProvider(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            throw OAuthProcessingException("Token refresh failed for userId=${session.userId}", e)
+            throw tokenRefreshFailure(session.userId, e)
         }
     }
 }
@@ -84,6 +84,17 @@ private fun identityLookupFailure(e: Exception): RuntimeException =
         OAuthProcessingException("Discord rejected the access token", e)
     } else {
         OAuthProviderUnavailableException("Discord identity lookup failed", e)
+    }
+
+/**
+ * A 4xx from the token endpoint means Discord refused the refresh (a revoked or expired refresh token). Anything else
+ * (no answer, a server error, a body that couldn't be read) means Discord is unavailable.
+ */
+private fun tokenRefreshFailure(userId: String, e: Exception): RuntimeException =
+    if (e is ClientRequestException) {
+        OAuthProcessingException("Discord refused the token refresh for userId=$userId", e)
+    } else {
+        OAuthProviderUnavailableException("Token refresh failed for userId=$userId", e)
     }
 
 @Serializable

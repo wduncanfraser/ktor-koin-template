@@ -38,6 +38,10 @@ import io.ktor.http.content.OutgoingContent
 import io.ktor.utils.io.ByteWriteChannel
 import io.ktor.utils.io.writeFully
 import org.koin.ktor.ext.get
+import org.jooq.DSLContext
+import kotlinx.coroutines.reactive.awaitSingle
+import com.example.generated.db.tables.references.TODO_LIST
+import java.time.Instant
 import java.util.UUID
 
 class TodoListControllerIntegrationTest : IntegrationTestBase({
@@ -232,6 +236,48 @@ class TodoListControllerIntegrationTest : IntegrationTestBase({
                 pagination.page shouldBe 1
                 pagination.totalRows shouldBe 3
                 pagination.totalPages shouldBe 3
+            }
+        }
+
+        test("lists sharing a created_at page in id order, with no repeats or gaps") {
+            val client = createAuthenticatedTestClient()
+            repeat(5) { i ->
+                client.post(todoListsUrl()) {
+                    contentType(ContentType.Application.Json)
+                    setBody(CreateTodoListRequestContract(name = "List $i"))
+                }
+            }
+            // As if they were created in one transaction.
+            application.get<DSLContext>().update(TODO_LIST)
+                .set(TODO_LIST.CREATED_AT, Instant.parse("2026-01-01T00:00:00Z"))
+                .awaitSingle()
+
+            val paged = (1..3).flatMap { page ->
+                client.get(todoListsUrl()) {
+                    parameter("pageSize", "2")
+                    parameter("page", "$page")
+                }.body<ListTodoListsResponseContract>().data.map { it.id.toString() }
+            }
+
+            // Postgres orders uuids by their bytes, the same as their lowercase hex.
+            paged shouldBe paged.sorted()
+            paged.toSet() shouldHaveSize 5
+        }
+
+        test("a page past the last is empty, however large") {
+            val client = createAuthenticatedTestClient()
+            client.post(todoListsUrl()) {
+                contentType(ContentType.Application.Json)
+                setBody(CreateTodoListRequestContract(name = "Only"))
+            }
+
+            val response = client.get(todoListsUrl()) { parameter("page", "${Int.MAX_VALUE}") }
+
+            response.status shouldBe HttpStatusCode.OK
+            assertSoftly(response.body<ListTodoListsResponseContract>()) {
+                data.shouldBeEmpty()
+                pagination.totalRows shouldBe 1
+                pagination.totalPages shouldBe 1
             }
         }
 

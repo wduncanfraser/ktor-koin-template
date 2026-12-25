@@ -6,6 +6,7 @@ import com.example.authn.RedisSessionStorage
 import com.example.authn.SessionSummary
 import com.example.authn.consumeOAuthStateCookie
 import com.example.authn.setOAuthStateCookie
+import com.example.authn.saveRefreshedSession
 import com.example.authn.startSession
 import com.example.authn.userSessionCookie
 import com.example.authn.UserSession
@@ -22,7 +23,6 @@ import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import io.ktor.server.sessions.*
 import io.lettuce.core.api.StatefulRedisConnection
-import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
 import org.koin.ktor.ext.inject
 
@@ -59,20 +59,21 @@ fun Application.configureSecurity(authConfig: AuthenticationConfig) {
             validate { session ->
                 when {
                     session.isExpiredOrExpiringSoon() && session.refreshToken != null -> {
-                        @Suppress("TooGenericExceptionCaught")
                         try {
                             val newSession = discordOAuthProvider.refreshSession(
                                 session,
                                 authConfig.oAuth.clientId,
                                 authConfig.oAuth.clientSecret,
                             )
-                            sessions.set(newSession)
+                            saveRefreshedSession(sessionStorage, newSession)
                             newSession
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
+                        } catch (e: OAuthProviderUnavailableException) {
+                            // The session hasn't expired, so keep it; a later request refreshes it.
+                            logger.warn(e) { "Token refresh unavailable for userId=${session.userId}, session kept" }
+                            session
+                        } catch (e: OAuthProcessingException) {
                             logger.warn(e) {
-                                "Token refresh failed for userId=${session.userId}, re-authentication required"
+                                "Token refresh refused for userId=${session.userId}, re-authentication required"
                             }
                             null
                         }

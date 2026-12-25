@@ -8,6 +8,7 @@ import com.sksamuel.cohort.HealthCheckResult
 import io.lettuce.core.ClientOptions
 import io.lettuce.core.ExperimentalLettuceCoroutinesApi
 import io.lettuce.core.SocketOptions
+import io.lettuce.core.TimeoutOptions
 import io.lettuce.core.api.coroutines
 import io.lettuce.core.RedisClient
 import io.lettuce.core.RedisURI
@@ -37,7 +38,10 @@ fun Application.redisModule(redisConfig: RedisConfig) = module {
     single<StatefulRedisConnection<String, String>> { get<RedisClient>().connect() }
 }
 
-private val CONNECT_TIMEOUT = 2.seconds
+private val CONNECT_TIMEOUT = 5.seconds
+
+/** How long a command waits for Redis to answer. Lettuce's default is 60 s, long enough to pile up requests. */
+private val COMMAND_TIMEOUT = 2.seconds
 
 /**
  * Ready when Redis answers a PING within [timeout]. Opens the connection if it isn't yet, so it also tells whether
@@ -93,6 +97,9 @@ fun Application.buildRedisClient(redisConfig: RedisConfig): RedisClient {
             .pingBeforeActivateConnection(true)
             // Bounds how long a request waits for the first connection while Redis is down.
             .socketOptions(SocketOptions.builder().connectTimeout(CONNECT_TIMEOUT.toJavaDuration()).build())
+            .timeoutOptions(TimeoutOptions.enabled(COMMAND_TIMEOUT.toJavaDuration()))
+            // While the connection is down, fail commands at once instead of queueing them until it's back.
+            .disconnectedBehavior(ClientOptions.DisconnectedBehavior.REJECT_COMMANDS)
             .build()
     }
 }

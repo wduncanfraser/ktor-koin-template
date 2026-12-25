@@ -274,9 +274,13 @@ abstract class IntegrationTestBase(body: IntegrationTestBase.() -> Unit = {}) : 
         ): String {
             val sessionId = UUID.randomUUID().toString()
             RedisSessionStorage(lazyOf(connection)).write(sessionId, Json.encodeToString(session))
-            return SessionTransportTransformerMessageAuthentication(TEST_SESSION_SIGNING_KEY.hexToByteArray())
-                .transformWrite(sessionId)
+            return signedSessionCookie(sessionId)
         }
+
+        /** The signed session-cookie value for [sessionId], without storing a session. */
+        fun signedSessionCookie(sessionId: String = UUID.randomUUID().toString()): String =
+            SessionTransportTransformerMessageAuthentication(TEST_SESSION_SIGNING_KEY.hexToByteArray())
+                .transformWrite(sessionId)
 
         fun defaultTestSession() = UserSession(
             userId = "test-user-id",
