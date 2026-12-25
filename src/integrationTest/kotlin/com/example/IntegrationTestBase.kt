@@ -76,7 +76,7 @@ abstract class IntegrationTestBase(body: IntegrationTestBase.() -> Unit = {}) : 
                     redisConfig = redisConfig(),
                     openFgaConfig = openFgaConfig(),
                     authConfig = testAuthConfig(),
-                    corsConfig = CorsConfig(allowedHosts = "localhost:5173"),
+                    corsConfig = CorsConfig(allowedOrigins = "http://localhost:5173"),
                     openTelemetry = openTelemetry,
                 )
             }

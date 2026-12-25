@@ -6,7 +6,7 @@ import io.kotest.matchers.shouldBe
 class CorsConfigTest : FunSpec({
     withApplicationYamlRequirements()
 
-    test("no origin is allowed unless CORS_ALLOWEDHOSTS is set") {
-        applicationYaml().property("cors.allowedHosts").getString() shouldBe ""
+    test("no origin is allowed unless CORS_ALLOWEDORIGINS is set") {
+        applicationYaml().property("cors.allowedOrigins").getString() shouldBe ""
     }
 })
