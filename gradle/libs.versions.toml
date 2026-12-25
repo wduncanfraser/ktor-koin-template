@@ -72,7 +72,6 @@ ktor-server-metrics-micrometer = { module = "io.ktor:ktor-server-metrics-microme
 ktor-server-netty = { module = "io.ktor:ktor-server-netty" }
 ktor-server-sessions = { module = "io.ktor:ktor-server-sessions" }
 ktor-server-status-pages = { module = "io.ktor:ktor-server-status-pages" }
-ktor-server-swagger = { module = "io.ktor:ktor-server-swagger" }
 ktor-server-test-host = { module = "io.ktor:ktor-server-test-host", version.ref = "ktor" }
 lettuce-core = { module = "io.lettuce:lettuce-core", version.ref = "lettuce" }
 logback-classic = { module = "ch.qos.logback:logback-classic", version.ref = "logback" }
@@ -169,7 +168,6 @@ ktor-server = [
     "ktor-server-netty",
     "ktor-server-sessions",
     "ktor-server-status-pages",
-    "ktor-server-swagger",
 ]
 
 testcontainers = [
