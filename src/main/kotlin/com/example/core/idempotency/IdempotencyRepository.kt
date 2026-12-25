@@ -76,11 +76,15 @@ class IdempotencyRepository {
      * Returns the number deleted.
      */
     suspend fun purgeExpired(ctx: DSLContext, ttl: Duration, limit: Int): RepositoryResult<Int> = runWrappingError {
+        val isExpired = IDEMPOTENCY_KEY.CREATED_AT.le(ago(ttl))
         val expired = DSL.select(IDEMPOTENCY_KEY.USER_ID, IDEMPOTENCY_KEY.KEY).from(IDEMPOTENCY_KEY)
-            .where(IDEMPOTENCY_KEY.CREATED_AT.le(ago(ttl)))
+            .where(isExpired)
             .limit(limit)
+        // The expiry is checked again outside the subquery: a key a request took over while the delete waited for its
+        // lock has a new created_at, and must stay.
         ctx.deleteFrom(IDEMPOTENCY_KEY)
             .where(DSL.row(IDEMPOTENCY_KEY.USER_ID, IDEMPOTENCY_KEY.KEY).`in`(expired))
+            .and(isExpired)
             .awaitSingle()
     }
 

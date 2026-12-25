@@ -3,16 +3,18 @@ package com.example.core.jobs
 import com.example.IntegrationTestBase
 import com.example.IntegrationTestBase.Companion.testJobsConfig
 import com.example.generated.db.tables.references.JOB
+import com.example.resultTransactionCoroutine
 import com.github.michaelbull.result.Err
 import com.github.michaelbull.result.Ok
 import com.github.michaelbull.result.Result
+import com.github.michaelbull.result.get
 import io.kotest.assertions.nondeterministic.eventually
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldHaveSize
-import io.kotest.matchers.nulls.shouldNotBeNull
-import io.kotest.matchers.shouldBe
 import io.kotest.matchers.doubles.shouldBeGreaterThanOrEqual
 import io.kotest.matchers.doubles.shouldBeLessThan
+import io.kotest.matchers.nulls.shouldNotBeNull
+import io.kotest.matchers.shouldBe
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import io.micrometer.prometheusmetrics.PrometheusConfig
 import io.micrometer.prometheusmetrics.PrometheusMeterRegistry
@@ -39,6 +41,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 private val FLAKY = JobKind("test.flaky")
@@ -270,5 +273,38 @@ class JobsIntegrationTest : IntegrationTestBase({
             .handle(JsonObject(emptyMap())).isOk shouldBe true
 
         dsl().selectCount().from(JOB).awaitSingle().value1() shouldBe 1
+    }
+
+    test("purge keeps a dead job retried while the purge waited for it") {
+        dsl().query(
+            "INSERT INTO job (kind, payload, attempts, updated_at) " +
+                "VALUES ('${FLAKY.name}', '{}', 20, now() - interval '2 days')",
+        ).awaitSingle()
+        val worker = worker(Flaky())
+        val purge = PurgeJobHandler(dsl(), repository, retention = 1.days) { worker.kinds }
+
+        coroutineScope {
+            val purged = dsl().resultTransactionCoroutine { c ->
+                // Retry the dead job by hand, and hold its lock until the purge is waiting for it.
+                c.dsl().query("UPDATE job SET attempts = 0, updated_at = now()").awaitSingle()
+                val running = async { purge.handle(JsonObject(emptyMap())) }
+                eventually(5.seconds) { lockWaits() shouldBe 1 }
+                Ok(running)
+            }
+            requireNotNull(purged.get()).await().isOk shouldBe true
+        }
+
+        job().attempts shouldBe 0
+    }
+
+    test("a recurring job's claims aren't counted, so runs that are never recorded don't kill it") {
+        repository.register(dsl(), RECURRING).isOk shouldBe true
+        repeat(RECURRING.maxAttempts + 5) {
+            repository.claim(dsl(), listOf(RECURRING.name), 1, 1.minutes).get().orEmpty() shouldHaveSize 1
+            // The run is never recorded, as if its replica stopped: its lease runs out.
+            dsl().query("UPDATE job SET locked_until = now() - interval '1 second'").awaitSingle()
+        }
+
+        job().attempts shouldBe 0
     }
 })

@@ -39,7 +39,8 @@ interface JobHandler {
 
     /**
      * How often a recurring kind runs, or null for a kind that's enqueued. A recurring kind has one row, created at
-     * startup, which a worker reschedules after each run, failed or not: it never dies.
+     * startup, which a worker reschedules after each run, failed or not. Its runs aren't counted as attempts, so it
+     * never dies, even if a run is never recorded.
      */
     val interval: Duration?
         get() = null

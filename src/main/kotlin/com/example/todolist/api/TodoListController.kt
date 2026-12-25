@@ -50,7 +50,7 @@ class TodoListController(
 
     override suspend fun listTodoLists(
         pageSize: Int?,
-        page: Int?,
+        page: Long?,
         call: TypedApplicationCall<ListTodoListsResponseContract>,
     ) {
         val userId = call.requirePrincipal().userId
@@ -114,7 +114,7 @@ class TodoListController(
     override suspend fun listTodosInList(
         listId: String,
         pageSize: Int?,
-        page: Int?,
+        page: Long?,
         completed: Boolean?,
         call: TypedApplicationCall<ListTodosResponseContract>,
     ) {

@@ -25,7 +25,7 @@ class PageParametersTest : FunSpec({
         Triple(20, -3, parameterError("page", ErrorCode.VALUE_TOO_SMALL)),
     ).forEach { (pageSize, page, error) ->
         test("rejects pageSize=$pageSize page=$page with a 400 naming the parameter") {
-            val e = shouldThrow<ProblemDetailsException> { PageParameters.resolve(pageSize, page) }
+            val e = shouldThrow<ProblemDetailsException> { PageParameters.resolve(pageSize, page.toLong()) }
             e.statusCode shouldBe HttpStatusCode.BadRequest
             e.type shouldBe ProblemDetailsDefaults.BadRequest.TYPE
             e.message shouldBe ProblemDetailsDefaults.BadRequest.CONTRACT_VIOLATION
@@ -34,7 +34,7 @@ class PageParametersTest : FunSpec({
     }
 
     test("names both parameters when both are out of range") {
-        val e = shouldThrow<ProblemDetailsException> { PageParameters.resolve(0, 0) }
+        val e = shouldThrow<ProblemDetailsException> { PageParameters.resolve(0, 0L) }
         e.errors?.map { it.parameter } shouldBe listOf("pageSize", "page")
     }
 })

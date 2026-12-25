@@ -22,7 +22,13 @@ import io.kotest.matchers.string.shouldStartWith
 import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
+import io.lettuce.core.RedisClient
+import io.lettuce.core.RedisURI
 import io.lettuce.core.api.StatefulRedisConnection
+import io.lettuce.core.codec.StringCodec
+import io.lettuce.core.output.StatusOutput
+import io.lettuce.core.protocol.CommandArgs
+import io.lettuce.core.protocol.CommandType
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -283,16 +289,24 @@ class SecurityIntegrationTest : IntegrationTestBase({
             Json.decodeFromString<UserSession>(storage.read(sessionId)) shouldBe rotated
         }
 
-        test("a failed or impossible refresh requires signing in again") {
-            for (refreshToken in listOf("revoked", null)) {
-                val cookie = cookieFor(refreshToken, 2.hours)
+        test("a refused refresh requires signing in again") {
+            val cookie = cookieFor("revoked", 2.hours)
 
-                val response = createTestClient().get("/api/v1/todo-lists") {
-                    header(HttpHeaders.Cookie, "$TEST_SESSION_COOKIE_NAME=$cookie")
-                }
-
-                response.status shouldBe HttpStatusCode.Unauthorized
+            val response = createTestClient().get("/api/v1/todo-lists") {
+                header(HttpHeaders.Cookie, "$TEST_SESSION_COOKIE_NAME=$cookie")
             }
+
+            response.status shouldBe HttpStatusCode.Unauthorized
+        }
+
+        test("a session without a refresh token is used until it expires") {
+            val cookie = cookieFor(null, 2.hours)
+
+            val response = createTestClient().get("/api/v1/todo-lists") {
+                header(HttpHeaders.Cookie, "$TEST_SESSION_COOKIE_NAME=$cookie")
+            }
+
+            response.status shouldBe HttpStatusCode.OK
         }
 
         test("POST /logout ends it") {
@@ -307,6 +321,33 @@ class SecurityIntegrationTest : IntegrationTestBase({
             client.get("/api/v1/todo-lists") {
                 header(HttpHeaders.Cookie, "$TEST_SESSION_COOKIE_NAME=$cookie")
             }.status shouldBe HttpStatusCode.Unauthorized
+        }
+
+        test("POST /logout that can't delete the session is a 500, and clears the cookie") {
+            val cookie = cookieFor(null, 7.days)
+            val config = redisConfig()
+            val redisClient = RedisClient.create(RedisURI.create(config.host, config.port))
+            // Its own connection: the app's queues commands behind the paused delete.
+            val response = redisClient.connect().use { connection ->
+                fun client(vararg args: Any) = connection.sync().dispatch(
+                    CommandType.CLIENT,
+                    StatusOutput(StringCodec.UTF8),
+                    CommandArgs(StringCodec.UTF8).apply { args.forEach { add(it.toString()) } },
+                )
+                // Writes wait, past the app's command timeout; the session can still be read.
+                client("PAUSE", 5_000, "WRITE")
+                try {
+                    createTestClient().post("/logout") {
+                        header(HttpHeaders.Cookie, "$TEST_SESSION_COOKIE_NAME=$cookie")
+                    }
+                } finally {
+                    client("UNPAUSE")
+                }
+            }
+            redisClient.shutdown()
+
+            response.status shouldBe HttpStatusCode.InternalServerError
+            response.setCookie().single { it.name == TEST_SESSION_COOKIE_NAME }.value shouldBe ""
         }
 
         test("POST /logout without a session succeeds") {

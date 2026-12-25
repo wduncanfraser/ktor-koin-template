@@ -24,6 +24,7 @@ import io.ktor.util.reflect.typeInfo
 import kotlin.Any
 import kotlin.Boolean
 import kotlin.Int
+import kotlin.Long
 import kotlin.String
 
 public interface TodoListsTodosController {
@@ -42,7 +43,7 @@ public interface TodoListsTodosController {
   public suspend fun listTodosInList(
     listId: String,
     pageSize: Int?,
-    page: Int?,
+    page: Long?,
     completed: Boolean?,
     call: TypedApplicationCall<ListTodosResponseContract>,
   )
@@ -133,7 +134,7 @@ public interface TodoListsTodosController {
       `get`("/todo-lists/{list-id}/todos") {
         val listId = call.parameters.getTypedOrFail<kotlin.String>("list-id")
         val pageSize = call.request.queryParameters.getTyped<kotlin.Int>("pageSize")
-        val page = call.request.queryParameters.getTyped<kotlin.Int>("page")
+        val page = call.request.queryParameters.getTyped<kotlin.Long>("page")
         val completed = call.request.queryParameters.getTyped<kotlin.Boolean>("completed")
         controller.listTodosInList(listId, pageSize, page, completed, TypedApplicationCall(call))
       }

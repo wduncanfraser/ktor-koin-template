@@ -11,6 +11,8 @@ import com.example.generated.db.tables.references.TODO
 import com.example.generated.db.tables.references.TODO_LIST
 import com.example.resultTransactionCoroutine
 import com.github.michaelbull.result.Ok
+import com.github.michaelbull.result.get
+import io.kotest.assertions.nondeterministic.eventually
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
@@ -33,15 +35,15 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.reactive.asFlow
 import kotlinx.coroutines.reactive.awaitSingle
+import kotlinx.serialization.json.JsonObject
 import org.jooq.DSLContext
 import org.jooq.Table
 import org.jooq.impl.DSL
 import org.koin.ktor.ext.get
-import kotlin.time.Duration.Companion.hours
-import kotlinx.serialization.json.JsonObject
 import java.time.Instant
 import java.util.UUID
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -209,6 +211,28 @@ class IdempotencyIntegrationTest : IntegrationTestBase({
             .handle(JsonObject(emptyMap())).isOk shouldBe true
 
         storedKeys() shouldBe listOf("live")
+    }
+
+    test("the purge keeps a key taken over while the purge waited for it") {
+        val dsl = application.get<DSLContext>()
+        dsl.query(
+            "INSERT INTO idempotency_key (user_id, key, fingerprint, created_at) " +
+                "VALUES ('purge-user', 'taken-over', 'f', now() - interval '25 hours')",
+        ).awaitSingle()
+        val purge = PurgeIdempotencyKeysJobHandler(dsl, application.get(), ttl = 24.hours)
+
+        coroutineScope {
+            val purged = dsl.resultTransactionCoroutine { c ->
+                // A request takes the expired key over, and holds its lock until the purge is waiting for it.
+                c.dsl().query("UPDATE idempotency_key SET created_at = now()").awaitSingle()
+                val running = async { purge.handle(JsonObject(emptyMap())) }
+                eventually(5.seconds) { lockWaits() shouldBe 1 }
+                Ok(running)
+            }
+            requireNotNull(purged.get()).await().isOk shouldBe true
+        }
+
+        storedKeys() shouldBe listOf("taken-over")
     }
 
     listOf(

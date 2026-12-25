@@ -59,7 +59,7 @@ class TodoService(
     suspend fun listAllTodos(
         userId: String,
         pageSize: Int,
-        page: Int,
+        page: Long,
         completed: Boolean? = null,
     ): TodoServiceResult<Page<Todo>> = coroutineBinding {
         val authorizedListIds = authorizationService.listResourceIds(
@@ -82,7 +82,7 @@ class TodoService(
         userId: String,
         todoListId: UUID,
         pageSize: Int,
-        page: Int,
+        page: Long,
         completed: Boolean? = null,
     ): TodoServiceResult<Page<Todo>> = coroutineBinding {
         authorizationService.check(userId, Permission.Common.CAN_READ, AuthorizationResource.TodoList(todoListId))

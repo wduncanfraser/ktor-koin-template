@@ -57,7 +57,7 @@ class TodoListService(
     suspend fun listTodoLists(
         userId: String,
         pageSize: Int,
-        page: Int,
+        page: Long,
     ): TodoListServiceResult<Page<TodoList>> = coroutineBinding {
         val authorizedIds = authorizationService.listResourceIds(
             userId = userId,

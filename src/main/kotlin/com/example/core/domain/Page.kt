@@ -5,8 +5,8 @@ package com.example.core.domain
  */
 data class Page<T>(
     val data: List<T>,
-    val pageNumber: Int,
+    val pageNumber: Long,
     val pageSize: Int,
-    val totalRows: Int,
-    val totalPages: Int,
+    val totalRows: Long,
+    val totalPages: Long,
 )

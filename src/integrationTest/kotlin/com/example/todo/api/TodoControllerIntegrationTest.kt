@@ -47,7 +47,7 @@ class TodoControllerIntegrationTest : IntegrationTestBase({
                 setBody(CreateTodoRequestContract(name = "Only"))
             }
 
-            val response = client.get(TODOS_URL) { parameter("page", "${Int.MAX_VALUE}") }
+            val response = client.get(TODOS_URL) { parameter("page", "4294967296") }
 
             response.status shouldBe HttpStatusCode.OK
             assertSoftly(response.body<ListTodosResponseContract>()) {

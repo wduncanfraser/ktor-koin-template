@@ -26,7 +26,7 @@ class TodoController(
 
     override suspend fun listTodos(
         pageSize: Int?,
-        page: Int?,
+        page: Long?,
         completed: Boolean?,
         call: TypedApplicationCall<ListTodosResponseContract>,
     ) {

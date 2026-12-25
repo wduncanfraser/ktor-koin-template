@@ -198,7 +198,8 @@ class JobWorker(
             .setSpanKind(SpanKind.CONSUMER)
             .setAttribute("job.id", job.id.toString())
             .setAttribute("job.kind", job.kind)
-            .setAttribute("job.attempt", job.attempts.toLong())
+            // A recurring job's attempts aren't counted (JobRepository.claim).
+            .apply { if (handler.interval == null) setAttribute("job.attempt", job.attempts.toLong()) }
             .startSpan()
         try {
             val result = withContext(span.asContextElement()) { attempt(handler, job) }
@@ -237,13 +238,17 @@ class JobWorker(
         }
         saved.onErr { logger.error(it.cause) { "Couldn't record the outcome of job ${job.id}" } }
         meterRegistry.counter("jobs.runs", "kind", job.kind, "outcome", outcome).increment()
-        if (error != null) log(job, outcome, error)
+        if (error != null) log(job, outcome, error, recurring = interval != null)
     }
 
-    private fun log(job: ClaimedJob, outcome: String, error: JobError) {
+    private fun log(job: ClaimedJob, outcome: String, error: JobError, recurring: Boolean) {
         MDC.putCloseable("job_id", job.id.toString()).use {
             MDC.putCloseable("job_kind", job.kind).use {
-                val message = "Job ${job.kind} failed (attempt ${job.attempts} of ${job.maxAttempts}): ${error.message}"
+                val message = if (recurring) {
+                    "Recurring job ${job.kind} failed: ${error.message}"
+                } else {
+                    "Job ${job.kind} failed (attempt ${job.attempts} of ${job.maxAttempts}): ${error.message}"
+                }
                 if (outcome == "dead") {
                     logger.error(error.cause) { "$message; giving up" }
                 } else {
