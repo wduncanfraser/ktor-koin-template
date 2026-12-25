@@ -55,3 +55,5 @@ What the endpoints check is in [Observability](observability.md#health).
 ## Metrics
 
 `/metrics` is served on the API's port, without authentication. Don't route it through the public ingress: let Prometheus scrape the pod directly. Then only what runs inside the cluster can read the service's metrics.
+
+The same goes for `/cohort/logging`, also unauthenticated on the API's port. `GET` lists the loggers and their levels, and `PUT /cohort/logging/{name}/{level}` changes one while the service runs. Keep it off the public ingress too: anyone who can reach it can turn logging off, or turn on logging verbose enough to record tokens.

@@ -20,7 +20,7 @@ The model in `fga/authorization-model.fga` follows a common pattern: users get r
 ## Transactions
 
 - **Checks run before the transaction**, so a slow OpenFGA call never holds a database connection from the pool.
-- **Tuple writes run inside it.** A new resource's `owner` tuple (here, a new list's) is written before the commit. If the write fails, the row is rolled back, so nothing is saved that nobody can reach.
+- **Tuple writes run inside it.** A new resource's `owner` tuple (here, a new list's) is written before the commit. If the write fails, the row is rolled back, so nothing is saved that nobody can reach. If the transaction doesn't commit after the write, the tuple stays. It names a resource that doesn't exist, so it grants nothing, like the tuples a delete leaves until its job runs.
 - **Tuple deletes run after it**, as a background job (next section).
 
 ## Deleting a resource
