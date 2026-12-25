@@ -1,12 +1,18 @@
 package com.example.config
 
+import com.example.IntegrationTestBase.Companion.signedSessionCookie
 import com.example.IntegrationTestBase.Companion.testAuthConfig
+import com.example.IntegrationTestBase.Companion.TEST_SESSION_COOKIE_NAME
 import com.example.integrationTestModule
 import io.kotest.assertions.nondeterministic.eventually
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.contentType
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.testing.testApplication
@@ -52,6 +58,12 @@ class DependenciesDownIntegrationTest : FunSpec({
             eventually(10.seconds) {
                 client.get("/health/live").status shouldBe HttpStatusCode.OK
             }
+            // A session that can't be read because Redis is down is an error, not "signed out".
+            val response = client.get("/api/v1/todo-lists") {
+                header(HttpHeaders.Cookie, "$TEST_SESSION_COOKIE_NAME=${signedSessionCookie()}")
+            }
+            response.status shouldBe HttpStatusCode.InternalServerError
+            response.contentType()?.withoutParameters() shouldBe ContentType.Application.ProblemJson
         }
     }
 })

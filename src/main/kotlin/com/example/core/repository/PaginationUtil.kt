@@ -4,7 +4,9 @@ import com.example.core.domain.Page
 
 object PaginationUtil {
     fun calculateTotalPages(totalRows: Int, pageSize: Int) = (totalRows + pageSize - 1) / pageSize
-    fun calculateOffset(page: Int, pageSize: Int) = (page - 1) * pageSize
+
+    /** A `Long`: a large page number times the page size doesn't fit in an `Int`. */
+    fun calculateOffset(page: Int, pageSize: Int): Long = (page - 1).toLong() * pageSize
 
     /**
      * A [Page] with no rows — for callers already known in advance to have access to nothing.

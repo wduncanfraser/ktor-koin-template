@@ -32,6 +32,9 @@ const val IDENTITY_OUTAGE_CODE = "identity-outage"
 /** The only refresh token the stand-in accepts. */
 const val GOOD_REFRESH_TOKEN = "good-refresh-token"
 
+/** A refresh token whose refresh finds Discord unavailable (a 503). */
+const val OUTAGE_REFRESH_TOKEN = "refresh-outage"
+
 /** The user the stand-in signs in. */
 const val DISCORD_USER_ID = "discord-user"
 
@@ -63,6 +66,7 @@ private fun MockRequestHandleScope.token(form: Parameters): HttpResponseData {
     val code = form["code"].takeIf { form["grant_type"] == "authorization_code" }
     return when {
         refresh && form["refresh_token"] == GOOD_REFRESH_TOKEN -> tokens("refreshed-access-token")
+        refresh && form["refresh_token"] == OUTAGE_REFRESH_TOKEN -> respondError(HttpStatusCode.ServiceUnavailable)
         code == TOKEN_OUTAGE_CODE -> respondError(HttpStatusCode.ServiceUnavailable)
         code == GOOD_AUTH_CODE || code == IDENTITY_OUTAGE_CODE -> tokens("$code-token")
         else -> respond("""{"error":"invalid_grant"}""", HttpStatusCode.BadRequest, JSON_HEADERS)
