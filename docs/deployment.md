@@ -32,7 +32,7 @@ Compose, CI and the integration tests all use this image, so its `FROM` line is 
 
 ## Shutdown
 
-- **What happens.** On `SIGTERM` the service stops taking new requests. In-flight requests get `KTOR_SHUTDOWN_GRACE_PERIOD` (5 seconds) to finish, and are stopped at `KTOR_SHUTDOWN_TIMEOUT` (15 seconds). Running jobs get the grace period too; a job still running then is stopped, and another replica runs it again once its lease passes.
+- **What happens.** On `SIGTERM` the service stops taking new requests. In-flight requests get `KTOR_SHUTDOWN_GRACE_PERIOD` (5 seconds) to finish, and are stopped at `KTOR_SHUTDOWN_TIMEOUT` (15 seconds). Workers stop taking new jobs at once, and running jobs get the grace period, while requests drain; a job still running then is stopped, and another replica runs it again once its lease passes.
 - **A delay before stopping.** On Kubernetes, a pod is removed from the load balancer at about the same time it gets `SIGTERM`, so a few requests can still arrive after shutdown starts. Add a short delay before the signal, with Kubernetes's built-in `sleep` action:
   ```yaml
   lifecycle:
@@ -46,6 +46,7 @@ Compose, CI and the integration tests all use this image, so its `FROM` line is 
 
 - **Which endpoint.** On Kubernetes, point the `livenessProbe` at `/health/live`, and the `readinessProbe` (and a `startupProbe`, if you use one) at `/health/ready`.
 - **Why.** Liveness checks only the process. A Postgres, Redis or OpenFGA outage then takes replicas out of the load balancer instead of restarting them, which wouldn't bring the dependency back.
+- **Not public.** Probes reach the pod directly, so keep `/health/live` and `/health/ready` off the public ingress, like [`/metrics`](#metrics). A failing check's entry in `/health/ready`'s body includes its error with a stack trace, which names hosts and the database.
 - **Bounded waits.** Requests fail fast while Postgres is down, instead of queueing: a wait for a pool connection is bounded by `DATABASE_ACQUIRETIMEOUT`, and each statement by `DATABASE_STATEMENTTIMEOUT` ([Configuration](../README.md#configuration)).
 - **Other dependencies.** A Valkey command waits at most 2 seconds, and fails at once while the connection is down. A call to OpenFGA or Discord waits at most 10 seconds. OpenFGA calls aren't retried: a failed call fails the request, and a job retries through the queue. Connecting to any of them waits at most 5 seconds.
 - **Long statements.** A statement that's long by design, such as a backfill run as a job, raises its own limit inside its transaction (`SET LOCAL statement_timeout = '10min'`) instead of loosening the default for every request.
