@@ -5,6 +5,7 @@ The service writes logs, produces traces and metrics, and serves health endpoint
 ## Logs
 
 - **Format.** JSON on stdout, one object per line (logstash-logback-encoder, configured in `logback.xml`).
+- **Levels.** `logback.xml` sets them at startup. `PUT /cohort/logging/{name}/{level}` changes a logger's level while the service runs, and `GET /cohort/logging` lists them; keep both off the public ingress ([Deployment](deployment.md#metrics)).
 - **Correlation.** Lines written during a request carry its `request_id` and the active `trace_id` and `span_id`, so a trace leads straight to its logs and back. The request id is the client's `X-Request-Id` if it's well-formed, and a generated one otherwise ([API at a glance](../README.md#api-at-a-glance)).
 
 ## Tracing
