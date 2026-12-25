@@ -9,6 +9,8 @@ import com.example.TOKEN_OUTAGE_CODE
 import com.example.core.api.ProblemDetailsDefaults
 import com.example.generated.api.models.ProblemDetailsContract
 import io.ktor.client.call.body
+import io.kotest.matchers.longs.shouldBeInRange
+import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
@@ -155,7 +157,10 @@ class SecurityIntegrationTest : IntegrationTestBase({
 
             response.status shouldBe HttpStatusCode.Found
             response.setCookie().single { it.name == "oauth_state" }.value shouldBe ""
-            val session = response.setCookie().single { it.name == TEST_SESSION_COOKIE_NAME }.value
+            val sessionCookie = response.setCookie().single { it.name == TEST_SESSION_COOKIE_NAME }
+            // The cookie lasts as long as the session: Discord's token lifetime.
+            sessionCookie.maxAge shouldBeExpiryIn 7.days
+            val session = sessionCookie.value
             val sessions = createTestClient().get("/sessions") {
                 header(HttpHeaders.Cookie, "$TEST_SESSION_COOKIE_NAME=$session")
             }
@@ -204,7 +209,10 @@ class SecurityIntegrationTest : IntegrationTestBase({
             }
 
             response.status shouldBe HttpStatusCode.OK
-            response.setCookie().single { it.name == TEST_SESSION_COOKIE_NAME }.value shouldBe cookie
+            val reissued = response.setCookie().single { it.name == TEST_SESSION_COOKIE_NAME }
+            reissued.value shouldBe cookie
+            // Re-issued to last as long as the refreshed session, not the 2 hours the old one had left.
+            reissued.maxAge shouldBeExpiryIn 7.days
         }
 
         test("one far from expiry keeps its cookie") {
@@ -316,4 +324,10 @@ private suspend fun HttpResponse.shouldBeUnauthorizedProblem() {
     problem.type shouldBe ProblemDetailsDefaults.Unauthorized.TYPE
     problem.status shouldBe HttpStatusCode.Unauthorized.value
     problem.detail shouldBe ProblemDetailsDefaults.Unauthorized.MESSAGE
+}
+
+/** A cookie's `Max-Age` is [expiresIn], give or take the few seconds the test took. */
+private infix fun Int?.shouldBeExpiryIn(expiresIn: kotlin.time.Duration) {
+    val maxAge = this.shouldNotBeNull()
+    maxAge.toLong() shouldBeInRange (expiresIn.inWholeSeconds - 60)..expiresIn.inWholeSeconds
 }

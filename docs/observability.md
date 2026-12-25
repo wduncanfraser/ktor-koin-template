@@ -12,10 +12,11 @@ The service writes logs, produces traces and metrics, and serves health endpoint
 Tracing uses OpenTelemetry, set up in `config/Tracing.kt`. A single `OpenTelemetry` instance is built by the SDK's autoconfigure module, so the exporter, endpoint, sampler and service name all come from the standard `OTEL_*` environment variables. Koin injects it into the instrumentation.
 
 - **Inbound HTTP.** `KtorServerTelemetry` creates the root span of each request, and continues the caller's trace if the request carries one (`traceparent`).
-- **Outbound HTTP.** `KtorClientTelemetry` on the shared client (the Discord sign-in) creates client spans and sends the trace context on.
+- **Outbound HTTP.** `KtorClientTelemetry` on the shared client creates client spans for the Discord sign-in.
 - **Database.** R2DBC queries, through `R2dbcTelemetry` wrapping the connection factory.
 - **Redis.** Lettuce commands, through `LettuceTelemetry` on `ClientResources`.
 - **OpenFGA.** Hand-written spans in `OpenFgaAuthorizationService`, because the SDK uses its own HTTP client, which isn't instrumented.
+- **Trace context.** Requests to OpenFGA carry the trace context (`traceparent`), so OpenFGA's own spans can join the trace when it exports them. Requests to Discord don't: Discord is a third party, with no use for the service's trace ids or baggage.
 
 **Export is off by default.** The template ships no tracing backend; choosing one (a Collector, Jaeger, Tempo, a vendor) belongs to whoever deploys the service. Spans are created but dropped until you opt in with the standard variables:
 

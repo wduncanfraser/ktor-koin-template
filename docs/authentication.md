@@ -13,7 +13,7 @@ Users sign in with Discord (OAuth 2.0). The service keeps each session in Valkey
 
 - **Storage.** The session, with the user's OAuth tokens, is stored in Valkey. The tokens never reach the browser.
 - **Cookie.** The cookie holds the session id, signed with `AUTHENTICATION_SESSIONSIGNINGKEY`. It's named by `AUTHENTICATION_SESSIONCOOKIENAME`, and it's `HttpOnly`, `SameSite=Lax`, and `Secure` when `AUTHENTICATION_OAUTH_CALLBACKURL` is `https`.
-- **Lifetime.** A session expires with the user's Discord token. The cookie has a fixed `Max-Age` of 7 days, sized for Discord's 7-day tokens and counted from when the cookie was last sent (at sign-in, or a refresh). Adjust it to your provider's token lifetime.
+- **Lifetime.** A session expires with the user's Discord token. The cookie's `Max-Age` runs until the session expires, and it's re-sent with the new expiry after a refresh.
 - **Refresh.** Within a day of expiry, the next request refreshes the tokens with Discord and re-sends the cookie. If the refresh fails, or the session has no refresh token, the request is a 401 and the user signs in again.
 
 ## Requiring a session

@@ -6,6 +6,7 @@ import com.example.authn.RedisSessionStorage
 import com.example.authn.SessionSummary
 import com.example.authn.consumeOAuthStateCookie
 import com.example.authn.setOAuthStateCookie
+import com.example.authn.userSessionCookie
 import com.example.authn.UserSession
 import com.example.core.api.ProblemDetailsDefaults
 import com.example.core.api.exceptions.ProblemDetailsException
@@ -23,11 +24,8 @@ import io.lettuce.core.api.StatefulRedisConnection
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
 import org.koin.ktor.ext.inject
-import kotlin.time.Duration.Companion.days
 
 private val logger = KotlinLogging.logger {}
-
-private val SESSION_COOKIE_MAX_AGE = 7.days
 
 fun Application.configureSecurity() {
     val authConfig: AuthenticationConfig = property("authentication")
@@ -43,19 +41,15 @@ fun Application.configureSecurity(authConfig: AuthenticationConfig) {
     val secureCookies = authConfig.oAuth.callbackUrl.startsWith("https://")
 
     install(Sessions) {
-        val secretSignKey = authConfig.sessionSigningKey.hexToByteArray()
-        cookie<UserSession>(
+        userSessionCookie(
             name = authConfig.sessionCookieName,
             storage = sessionStorage,
+            signingKey = authConfig.sessionSigningKey.hexToByteArray(),
         ) {
-            cookie.path = "/"
-            cookie.httpOnly = true
-            cookie.secure = secureCookies
-            cookie.extensions["SameSite"] = "Lax"
-            // Ktor's cookie lifetime is fixed, not per session: sized for Discord's 7-day tokens, and renewed
-            // whenever a refresh re-sends the cookie. Adjust it to your provider's token lifetime.
-            cookie.maxAgeInSeconds = SESSION_COOKIE_MAX_AGE.inWholeSeconds
-            transform(SessionTransportTransformerMessageAuthentication(secretSignKey))
+            path = "/"
+            httpOnly = true
+            secure = secureCookies
+            extensions["SameSite"] = "Lax"
         }
     }
 
