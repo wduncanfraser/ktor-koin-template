@@ -1,15 +1,15 @@
 # Database
 
-Migrations, the schema dump, and the jOOQ classes generated from the schema.
+The schema is managed with migrations, and jOOQ generates type-safe classes from it.
 
-Managed by [dbmate](https://github.com/amacneil/dbmate). Migration files in `db/migrations/` using timestamped names. Schema dump at `db/schema.sql`, maintained automatically by dbmate.
+## Migrations
 
-```bash
-dbmate up              # Apply pending migrations
-dbmate new <name>      # Create a new migration file
-./gradlew jooqCodegen  # Regenerate jOOQ classes from live DB schema (requires DB at localhost:5432)
-```
+Migrations are SQL files in `db/migrations/`, with timestamped names, run by [dbmate](https://github.com/amacneil/dbmate). dbmate keeps a dump of the schema in `db/schema.sql`; commit it with the migration.
 
-`./gradlew jooqCodegen` generates jOOQ's table and record classes into `src/generated/` from the live schema, so run it after a migration (with the database migrated at `localhost:5432`); don't edit them.
+To change the schema:
 
-Migrations ship to an environment as a versioned image, run before the new service version starts; see [Deployment](deployment.md#migrations-image).
+1. Create a migration: `dbmate new <name>`.
+2. Write it, then apply it: `dbmate up`. This also rewrites `db/schema.sql`.
+3. With the migrated database at `localhost:5432`, run `./gradlew jooqCodegen`. It regenerates jOOQ's table and record classes into `src/generated/` from the live schema; never edit them.
+
+In an environment, migrations run from a versioned image before the new service version starts; see [Deployment](deployment.md#migrations-image).
