@@ -271,7 +271,7 @@ class TodoListControllerIntegrationTest : IntegrationTestBase({
                 setBody(CreateTodoListRequestContract(name = "Only"))
             }
 
-            val response = client.get(todoListsUrl()) { parameter("page", "${Int.MAX_VALUE}") }
+            val response = client.get(todoListsUrl()) { parameter("page", "4294967296") }
 
             response.status shouldBe HttpStatusCode.OK
             assertSoftly(response.body<ListTodoListsResponseContract>()) {

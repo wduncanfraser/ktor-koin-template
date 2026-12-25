@@ -1,6 +1,7 @@
 package com.example.generated.api.models
 
 import kotlin.Int
+import kotlin.Long
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -10,11 +11,11 @@ import kotlinx.serialization.Serializable
 @Serializable
 public data class PaginationMetadataContract(
   @SerialName("page")
-  public val page: Int,
+  public val page: Long,
   @SerialName("pageSize")
   public val pageSize: Int,
   @SerialName("totalPages")
-  public val totalPages: Int,
+  public val totalPages: Long,
   @SerialName("totalRows")
-  public val totalRows: Int,
+  public val totalRows: Long,
 )

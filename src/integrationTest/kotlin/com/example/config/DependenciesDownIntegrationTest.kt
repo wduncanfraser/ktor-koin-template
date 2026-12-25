@@ -9,6 +9,7 @@ import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.ktor.client.request.get
+import io.ktor.client.request.post
 import io.ktor.client.request.header
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
@@ -64,6 +65,11 @@ class DependenciesDownIntegrationTest : FunSpec({
             }
             response.status shouldBe HttpStatusCode.InternalServerError
             response.contentType()?.withoutParameters() shouldBe ContentType.Application.ProblemJson
+            // So is a sign-out that can't delete the session: it may still be valid.
+            val logout = client.post("/logout") {
+                header(HttpHeaders.Cookie, "$TEST_SESSION_COOKIE_NAME=${signedSessionCookie()}")
+            }
+            logout.status shouldBe HttpStatusCode.InternalServerError
         }
     }
 })

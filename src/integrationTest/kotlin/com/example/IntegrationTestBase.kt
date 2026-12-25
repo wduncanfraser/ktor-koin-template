@@ -134,6 +134,15 @@ abstract class IntegrationTestBase(body: IntegrationTestBase.() -> Unit = {}) : 
      */
     suspend fun runDueJobs(): Int = testApp.application.get<JobWorker>().runDue(MAX_JOBS_PER_RUN)
 
+    /** How many statements in the test database are waiting for a lock another transaction holds. */
+    suspend fun lockWaits(): Int = testApp.application.get<DSLContext>()
+        .resultQuery(
+            "SELECT count(*)::int FROM pg_stat_activity " +
+                "WHERE wait_event_type = 'Lock' AND datname = current_database()",
+        )
+        .awaitSingle()
+        .get(0, Int::class.java)
+
     /** How many jobs of [kind] exist, due or not. */
     suspend fun jobCount(kind: JobKind): Int = testApp.application.get<DSLContext>()
         .selectCount().from(JOB).where(JOB.KIND.eq(kind.name)).awaitSingle().value1()

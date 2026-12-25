@@ -95,9 +95,9 @@ class TransactionExtensionsIntegrationTest : IntegrationTestBase({
             // Committed by another connection between the two listings.
             repository.insert(ctx.configuration(), list(later, "later")).isOk shouldBe true
             val after = repository.list(c.dsl(), ids, pageSize = 20, page = 1).get().shouldNotBeNull()
-            Ok(listOf(before.totalRows, after.totalRows, after.data.size))
+            Ok(Triple(before.totalRows, after.totalRows, after.data.size))
         }
 
-        result shouldBe Ok(listOf(1, 1, 1))
+        result shouldBe Ok(Triple(1L, 1L, 1))
     }
 })

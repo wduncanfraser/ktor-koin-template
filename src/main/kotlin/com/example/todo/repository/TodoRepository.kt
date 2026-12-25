@@ -33,7 +33,7 @@ class TodoRepository {
         ctx: DSLContext,
         todoListId: UUID,
         pageSize: Int,
-        page: Int,
+        page: Long,
         completed: Boolean? = null,
     ): RepositoryResult<Page<Todo>> {
         var conditions = TODO.TODO_LIST_ID.eq(todoListId)
@@ -53,7 +53,7 @@ class TodoRepository {
         ctx: DSLContext,
         authorizedListIds: List<UUID>,
         pageSize: Int,
-        page: Int,
+        page: Long,
         completed: Boolean? = null,
     ): RepositoryResult<Page<Todo>> {
         if (authorizedListIds.isEmpty()) return Ok(PaginationUtil.emptyPage(pageSize, page))
@@ -70,13 +70,13 @@ class TodoRepository {
         ctx: DSLContext,
         conditions: Condition,
         pageSize: Int,
-        page: Int,
+        page: Long,
     ): RepositoryResult<Page<Todo>> = runWrappingError {
         val totalRows = ctx.selectCount()
             .from(TODO)
             .where(conditions)
             .awaitSingle()
-            .get(0, Int::class.java)
+            .get(0, Long::class.java)
         val totalPages = PaginationUtil.calculateTotalPages(totalRows, pageSize)
 
         // A page past the last has no rows: skip the query.

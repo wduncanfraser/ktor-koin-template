@@ -79,6 +79,17 @@ suspend fun ApplicationCall.storedSession(storage: SessionStorage): UserSession?
 }
 
 /**
+ * Ends this call's session: clears its cookie and deletes it from [storage] now. Ktor would delete it only as the
+ * response is sent, where a failure can't become a Problem. Deleted here, a Redis failure is the call's 500, and the
+ * cookie is cleared anyway.
+ */
+suspend fun ApplicationCall.endSession(storage: SessionStorage) {
+    // Ktor clears the cookie as the response is sent, a 500 included.
+    sessions.clear<UserSession>()
+    attributes.takeOrNull(SessionId)?.let { storage.invalidate(it) }
+}
+
+/**
  * Uses [session], which another request already stored under this call's session id ([storedSession]), and sends its
  * cookie with the response, without storing it again.
  */

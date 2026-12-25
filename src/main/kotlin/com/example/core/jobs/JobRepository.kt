@@ -67,7 +67,12 @@ class JobRepository {
             .skipLocked()
         ctx.update(JOB)
             .set(JOB.LOCKED_UNTIL, inFuture(lease))
-            .set(JOB.ATTEMPTS, JOB.ATTEMPTS + 1)
+            // A recurring job's row (it has a unique key) isn't counted: a run that's never recorded, such as one cut
+            // off by a restart, would otherwise use up its attempts until it was never claimed again.
+            .set(
+                JOB.ATTEMPTS,
+                DSL.`when`(JOB.UNIQUE_KEY.isNull, JOB.ATTEMPTS + 1).otherwise(JOB.ATTEMPTS),
+            )
             .where(JOB.ID.`in`(due))
             .returning()
             .asFlow()
@@ -121,11 +126,12 @@ class JobRepository {
         olderThan: Duration,
         limit: Int,
     ): RepositoryResult<Int> = runWrappingError {
-        val purgeable = DSL.select(JOB.ID).from(JOB)
-            .where(JOB.UPDATED_AT.lt(inFuture(-olderThan)))
+        val condition = JOB.UPDATED_AT.lt(inFuture(-olderThan))
             .and(JOB.ATTEMPTS.ge(JOB.MAX_ATTEMPTS).or(JOB.KIND.notIn(registeredKinds)))
-            .limit(limit)
-        ctx.deleteFrom(JOB).where(JOB.ID.`in`(purgeable)).awaitSingle()
+        val purgeable = DSL.select(JOB.ID).from(JOB).where(condition).limit(limit)
+        // The condition is repeated outside the subquery: a row changed while the delete waited for its lock (a dead
+        // job retried by hand) is checked again as it is now, not as the subquery saw it.
+        ctx.deleteFrom(JOB).where(JOB.ID.`in`(purgeable)).and(condition).awaitSingle()
     }
 
     /** The queue's state per kind that has rows: one grouped scan of the table. */

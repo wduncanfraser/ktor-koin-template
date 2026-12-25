@@ -6,6 +6,7 @@ import com.example.authn.adoptStoredSession
 import com.example.authn.RedisSessionStorage
 import com.example.authn.SessionSummary
 import com.example.authn.consumeOAuthStateCookie
+import com.example.authn.endSession
 import com.example.authn.setOAuthStateCookie
 import com.example.authn.saveRefreshedSession
 import com.example.authn.storedSession
@@ -16,6 +17,7 @@ import com.example.core.api.ProblemDetailsDefaults
 import com.example.core.api.exceptions.ProblemDetailsException
 import com.example.authn.OAuthProviderUnavailableException
 import io.github.oshai.kotlinlogging.KotlinLogging
+import kotlin.time.Duration
 import io.ktor.client.*
 import io.ktor.http.*
 import io.ktor.server.application.*
@@ -89,7 +91,8 @@ fun Application.configureSecurity(authConfig: AuthenticationConfig) {
                                 }
                         }
                     }
-                    session.isExpiredOrExpiringSoon() -> null
+                    // Nothing to refresh it with: use it until it expires.
+                    session.isExpiredOrExpiringSoon(buffer = Duration.ZERO) -> null
                     else -> session
                 }
             }
@@ -139,7 +142,7 @@ fun Application.configureSecurity(authConfig: AuthenticationConfig) {
         // A POST, so another site can't sign the user out: SameSite=Lax sends the cookie on a cross-site GET
         // navigation, not on a POST. A frontend calls it with fetch and routes the user itself.
         post("/logout") {
-            call.sessions.clear<UserSession>()
+            call.endSession(sessionStorage)
             call.respond(HttpStatusCode.NoContent)
         }
     }

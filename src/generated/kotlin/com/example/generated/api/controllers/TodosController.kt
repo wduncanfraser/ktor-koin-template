@@ -15,6 +15,7 @@ import io.ktor.util.reflect.typeInfo
 import kotlin.Any
 import kotlin.Boolean
 import kotlin.Int
+import kotlin.Long
 import kotlin.String
 
 public interface TodosController {
@@ -31,7 +32,7 @@ public interface TodosController {
    */
   public suspend fun listTodos(
     pageSize: Int?,
-    page: Int?,
+    page: Long?,
     completed: Boolean?,
     call: TypedApplicationCall<ListTodosResponseContract>,
   )
@@ -45,7 +46,7 @@ public interface TodosController {
     public fun Route.todosRoutes(controller: TodosController) {
       `get`("/todos") {
         val pageSize = call.request.queryParameters.getTyped<kotlin.Int>("pageSize")
-        val page = call.request.queryParameters.getTyped<kotlin.Int>("page")
+        val page = call.request.queryParameters.getTyped<kotlin.Long>("page")
         val completed = call.request.queryParameters.getTyped<kotlin.Boolean>("completed")
         controller.listTodos(pageSize, page, completed, TypedApplicationCall(call))
       }

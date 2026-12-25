@@ -5,7 +5,7 @@ import com.example.core.validation.ErrorCode
 /**
  * Resolved, validated paging parameters for list endpoints.
  */
-data class PageParameters(val pageSize: Int, val page: Int) {
+data class PageParameters(val pageSize: Int, val page: Long) {
     companion object {
         const val DEFAULT_PAGE_SIZE = 20
         const val MAX_PAGE_SIZE = 100
@@ -18,7 +18,7 @@ data class PageParameters(val pageSize: Int, val page: Int) {
          *
          * Throws a contract-violation 400 naming each parameter that is out of range.
          */
-        fun resolve(pageSize: Int?, page: Int?): PageParameters {
+        fun resolve(pageSize: Int?, page: Long?): PageParameters {
             val size = pageSize ?: DEFAULT_PAGE_SIZE
             val number = page ?: 1
             val errors = buildList {

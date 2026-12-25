@@ -32,7 +32,7 @@ class TodoListRepository {
         ctx: DSLContext,
         authorizedIds: List<UUID>,
         pageSize: Int,
-        page: Int,
+        page: Long,
     ): RepositoryResult<Page<TodoList>> {
         if (authorizedIds.isEmpty()) return Ok(PaginationUtil.emptyPage(pageSize, page))
         return runWrappingError {
@@ -41,7 +41,7 @@ class TodoListRepository {
                 .from(TODO_LIST)
                 .where(conditions)
                 .awaitSingle()
-                .get(0, Int::class.java)
+                .get(0, Long::class.java)
             val totalPages = PaginationUtil.calculateTotalPages(totalRows, pageSize)
 
             // A page past the last has no rows: skip the query.

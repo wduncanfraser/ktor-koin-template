@@ -23,6 +23,7 @@ import io.ktor.util.converters.DefaultConversionService
 import io.ktor.util.reflect.typeInfo
 import kotlin.Any
 import kotlin.Int
+import kotlin.Long
 import kotlin.String
 
 public interface TodoListsController {
@@ -38,7 +39,7 @@ public interface TodoListsController {
    */
   public suspend fun listTodoLists(
     pageSize: Int?,
-    page: Int?,
+    page: Long?,
     call: TypedApplicationCall<ListTodoListsResponseContract>,
   )
 
@@ -116,7 +117,7 @@ public interface TodoListsController {
     public fun Route.todoListsRoutes(controller: TodoListsController) {
       `get`("/todo-lists") {
         val pageSize = call.request.queryParameters.getTyped<kotlin.Int>("pageSize")
-        val page = call.request.queryParameters.getTyped<kotlin.Int>("page")
+        val page = call.request.queryParameters.getTyped<kotlin.Long>("page")
         controller.listTodoLists(pageSize, page, TypedApplicationCall(call))
       }
       post("/todo-lists") {
