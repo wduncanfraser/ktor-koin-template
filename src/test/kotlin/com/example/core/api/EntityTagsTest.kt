@@ -35,4 +35,9 @@ class EntityTagsTest : FunSpec({
         precondition shouldBe VersionPrecondition.OneOf(emptySet())
         precondition?.isMetBy(1) shouldBe false
     }
+
+    test("comparison is of the whole tag, so another spelling of the version never matches") {
+        val precondition = EntityTags.parseIfMatch(""""01", "+1", "-0"""")
+        precondition shouldBe VersionPrecondition.OneOf(emptySet())
+    }
 })

@@ -14,4 +14,11 @@ class IdempotencyKeyTest : FunSpec({
         IdempotencyKey.fingerprint("POST", "/api/v1/todo-lists", """{"name": "Groceries"}""".toByteArray()) shouldNotBe
             IdempotencyKey.fingerprint("POST", "/api/v1/todo-lists", """{"name":"Groceries"}""".toByteArray())
     }
+
+    test("the id's case doesn't change the fingerprint") {
+        val path = "/api/v1/todo-lists/A1B2C3D4-0000-4000-8000-00000000000F/todos"
+        val body = """{"name":"Cook dinner"}""".toByteArray()
+        IdempotencyKey.fingerprint("POST", path, body) shouldBe
+            IdempotencyKey.fingerprint("POST", path.lowercase(), body)
+    }
 })

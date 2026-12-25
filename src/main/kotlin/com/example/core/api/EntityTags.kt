@@ -26,7 +26,7 @@ object EntityTags {
                 header.split(',')
                     .map(String::trim)
                     .filterNot { it.startsWith(WEAK_PREFIX) }
-                    .mapNotNull { it.removeSurrounding("\"").toLongOrNull() }
+                    .mapNotNull { tag -> tag.removeSurrounding("\"").toLongOrNull()?.takeIf { of(it) == tag } }
                     .toSet(),
             )
         }
