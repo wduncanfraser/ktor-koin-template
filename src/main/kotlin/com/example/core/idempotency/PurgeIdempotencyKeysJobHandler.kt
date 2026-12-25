@@ -3,6 +3,7 @@ package com.example.core.idempotency
 import com.example.core.jobs.JobError
 import com.example.core.jobs.JobHandler
 import com.example.core.jobs.JobKind
+import com.example.core.repository.deleteInBatches
 import com.example.core.repository.toUnit
 import com.github.michaelbull.result.Result
 import com.github.michaelbull.result.mapError
@@ -28,7 +29,7 @@ class PurgeIdempotencyKeysJobHandler(
     override val interval: Duration = 1.hours
 
     override suspend fun handle(payload: JsonObject): Result<Unit, JobError> =
-        repository.purgeExpired(dsl, ttl)
+        deleteInBatches { repository.purgeExpired(dsl, ttl, it) }
             .onOk { if (it > 0) logger.info { "Purged $it expired idempotency keys" } }
             .toUnit()
             .mapError { JobError("purge failed", it.cause) }

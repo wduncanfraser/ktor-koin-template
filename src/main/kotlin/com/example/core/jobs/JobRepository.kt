@@ -110,8 +110,8 @@ class JobRepository {
     }.toUnit()
 
     /**
-     * Deletes jobs untouched for [olderThan] that are dead, or whose kind isn't one of [registeredKinds] (a schedule
-     * removed from code, or an enqueued kind no version handles any more).
+     * Deletes up to [limit] jobs untouched for [olderThan] that are dead, or whose kind isn't one of [registeredKinds]
+     * (a schedule removed from code, or an enqueued kind no version handles any more).
      *
      * Returns the number deleted.
      */
@@ -119,11 +119,13 @@ class JobRepository {
         ctx: DSLContext,
         registeredKinds: Collection<String>,
         olderThan: Duration,
+        limit: Int,
     ): RepositoryResult<Int> = runWrappingError {
-        ctx.deleteFrom(JOB)
+        val purgeable = DSL.select(JOB.ID).from(JOB)
             .where(JOB.UPDATED_AT.lt(inFuture(-olderThan)))
             .and(JOB.ATTEMPTS.ge(JOB.MAX_ATTEMPTS).or(JOB.KIND.notIn(registeredKinds)))
-            .awaitSingle()
+            .limit(limit)
+        ctx.deleteFrom(JOB).where(JOB.ID.`in`(purgeable)).awaitSingle()
     }
 
     /** The queue's state per kind that has rows: one grouped scan of the table. */
