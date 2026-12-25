@@ -19,13 +19,13 @@ import kotlin.time.Duration
 data class IdempotencyKey(val userId: String, val key: String, val fingerprint: String) {
     companion object {
         /**
-         * The hex SHA-256 of `METHOD path\nbody`: the request path without its query string, and the body's bytes as
-         * sent. A retry must match it byte for byte, so the same body re-encoded (other whitespace, other member
-         * order) is a different request.
+         * The hex SHA-256 of `METHOD path\nbody`: the request path without its query string, in lower case (an id may
+         * be spelled in either), and the body's bytes as sent. A retry must match it byte for byte, so the same body
+         * re-encoded (other whitespace, other member order) is a different request.
          */
         fun fingerprint(method: String, path: String, body: ByteArray): String {
             val digest = MessageDigest.getInstance("SHA-256")
-            digest.update("$method $path\n".toByteArray())
+            digest.update("$method ${path.lowercase()}\n".toByteArray())
             digest.update(body)
             return digest.digest().joinToString("") { "%02x".format(it) }
         }
