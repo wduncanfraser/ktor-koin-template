@@ -6,6 +6,8 @@ import com.example.GOOD_REFRESH_TOKEN
 import com.example.IDENTITY_OUTAGE_CODE
 import com.example.IntegrationTestBase
 import com.example.OUTAGE_REFRESH_TOKEN
+import com.example.RACED_REFRESH_TOKEN
+import com.example.onRacedRefresh
 import com.example.TOKEN_OUTAGE_CODE
 import com.example.core.api.ProblemDetailsDefaults
 import com.example.generated.api.models.ProblemDetailsContract
@@ -253,6 +255,34 @@ class SecurityIntegrationTest : IntegrationTestBase({
             response.setCookie().none { it.name == TEST_SESSION_COOKIE_NAME } shouldBe true
         }
 
+        test("a refresh refused because another request refreshed first uses that request's session") {
+            val storage = RedisSessionStorage(lazyOf(application.get<StatefulRedisConnection<String, String>>()))
+            val sessionId = UUID.randomUUID().toString()
+            val raced = defaultTestSession().copy(
+                refreshToken = RACED_REFRESH_TOKEN,
+                expiration = Clock.System.now() + 2.hours,
+            )
+            val rotated = raced.copy(
+                accessToken = "rotated-access-token",
+                refreshToken = "rotated-refresh-token",
+                expiration = Clock.System.now() + 7.days,
+            )
+            storage.write(sessionId, Json.encodeToString(raced))
+            onRacedRefresh = { storage.write(sessionId, Json.encodeToString(rotated)) }
+
+            val response = try {
+                createTestClient().get("/api/v1/todo-lists") {
+                    header(HttpHeaders.Cookie, "$TEST_SESSION_COOKIE_NAME=${signedSessionCookie(sessionId)}")
+                }
+            } finally {
+                onRacedRefresh = {}
+            }
+
+            response.status shouldBe HttpStatusCode.OK
+            response.setCookie().single { it.name == TEST_SESSION_COOKIE_NAME }.maxAge shouldBeExpiryIn 7.days
+            Json.decodeFromString<UserSession>(storage.read(sessionId)) shouldBe rotated
+        }
+
         test("a failed or impossible refresh requires signing in again") {
             for (refreshToken in listOf("revoked", null)) {
                 val cookie = cookieFor(refreshToken, 2.hours)
@@ -313,6 +343,30 @@ class SecurityIntegrationTest : IntegrationTestBase({
             sessions.size shouldBe 1
             sessions.single().jsonObject.keys shouldBe setOf("userId", "expiration")
             body shouldContain userId
+        }
+
+        test("the user's session index expires with their last session, and drops expired ones") {
+            val connection = application.get<StatefulRedisConnection<String, String>>()
+            val storage = RedisSessionStorage(lazyOf(connection))
+            val redis = connection.sync()
+            val userId = "sessions-user-${UUID.randomUUID()}"
+            val key = RedisSessionStorage.buildUserSessionsKey(userId)
+            val now = Clock.System.now()
+            suspend fun write(id: String, expiresIn: kotlin.time.Duration) = storage.write(
+                id,
+                Json.encodeToString(defaultTestSession().copy(userId = userId, expiration = now + expiresIn)),
+            )
+            redis.zadd(key, (now - 1.hours).toEpochMilliseconds().toDouble(), "expired")
+
+            write("first", 2.days)
+            redis.pexpiretime(key) shouldBe (now + 2.days).toEpochMilliseconds()
+            redis.zscore(key, "expired") shouldBe null
+
+            write("second", 7.days)
+            redis.pexpiretime(key) shouldBe (now + 7.days).toEpochMilliseconds()
+
+            write("third", 1.days)
+            redis.pexpiretime(key) shouldBe (now + 7.days).toEpochMilliseconds()
         }
 
         test("is empty, not an error, when the user's session index is gone") {

@@ -65,6 +65,29 @@ suspend fun ApplicationCall.saveRefreshedSession(storage: SessionStorage, sessio
 }
 
 /**
+ * The session [storage] holds now under the id of the session this call loaded, or null if it's gone. It differs from
+ * the loaded one when another request stored a new version in the meantime, such as a refresh.
+ */
+suspend fun ApplicationCall.storedSession(storage: SessionStorage): UserSession? {
+    val id = checkNotNull(attributes.getOrNull(SessionId)) { "No session was loaded for this call" }
+    val stored = try {
+        storage.read(id)
+    } catch (@Suppress("SwallowedException") _: NoSuchElementException) {
+        null
+    }
+    return stored?.let { defaultSessionSerializer<UserSession>().deserialize(it) }
+}
+
+/**
+ * Uses [session], which another request already stored under this call's session id ([storedSession]), and sends its
+ * cookie with the response, without storing it again.
+ */
+fun ApplicationCall.adoptStoredSession(session: UserSession) {
+    attributes.put(Saved, session)
+    sessions.set(session)
+}
+
+/**
  * Ktor's `SessionTrackerById`, with two changes. A sign-in ([startSession]) gets a new id, where Ktor's would keep the
  * id of the session the call loaded. And it records each stored session's expiry for [SessionExpiryCookieTransport].
  */
