@@ -37,6 +37,8 @@ import org.jooq.DSLContext
 import org.jooq.Table
 import org.jooq.impl.DSL
 import org.koin.ktor.ext.get
+import kotlin.time.Duration.Companion.hours
+import kotlinx.serialization.json.JsonObject
 import java.time.Instant
 import java.util.UUID
 import kotlin.time.Duration
@@ -190,6 +192,21 @@ class IdempotencyIntegrationTest : IntegrationTestBase({
 
         expire("old")
         runDueJobs()
+
+        storedKeys() shouldBe listOf("live")
+    }
+
+    test("the purge job deletes a backlog larger than one batch") {
+        // More than two batches of expired keys, and one live key that stays.
+        application.get<DSLContext>().query(
+            "INSERT INTO idempotency_key (user_id, key, fingerprint, created_at) " +
+                "SELECT 'purge-user', 'k' || n, 'f', now() - interval '25 hours' FROM generate_series(1, 2500) n",
+        ).awaitSingle()
+        createAuthenticatedTestClient().createList(key = "live").status shouldBe HttpStatusCode.Created
+
+        // Run directly: the recurring schedule was registered once, and each test empties the job table.
+        PurgeIdempotencyKeysJobHandler(application.get(), application.get(), ttl = 24.hours)
+            .handle(JsonObject(emptyMap())).isOk shouldBe true
 
         storedKeys() shouldBe listOf("live")
     }

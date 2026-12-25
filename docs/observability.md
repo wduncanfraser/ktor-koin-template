@@ -39,7 +39,7 @@ On the Netty engine, a Ktor pipeline optimization (`SuspendFunctionGun`) leaks a
 
 ## Metrics
 
-Metrics use Micrometer and are served in Prometheus format at `/metrics`. They include HTTP server metrics, JVM metrics (memory, garbage collection, threads), the R2DBC pool's gauges, the health check results, and the [job metrics](background-jobs.md#monitoring).
+Metrics use Micrometer and are served in Prometheus format at `/metrics`, on the API's port and without authentication: keep it off the public ingress ([Deployment](deployment.md#metrics)). They include HTTP server metrics, JVM metrics (memory, garbage collection, threads), the R2DBC pool's gauges, the health check results, and the [job metrics](background-jobs.md#monitoring).
 
 ## Health
 
