@@ -13,12 +13,12 @@ import kotlinx.serialization.Serializable
 @Serializable
 public data class TodoResponseContract(
   /**
-   * The unique identifier of the Todo list.
+   * The unique identifier of the Todo.
    */
   @SerialName("id")
   public val id: String,
   /**
-   * The unique identifier of the Todo.
+   * The unique identifier of the Todo list.
    */
   @SerialName("todoListId")
   public val todoListId: String,
