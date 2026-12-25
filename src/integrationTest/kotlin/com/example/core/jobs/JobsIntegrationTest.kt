@@ -256,4 +256,19 @@ class JobsIntegrationTest : IntegrationTestBase({
                 """{"label": "${FLAKY.name}/false/true"}""",
             )
     }
+
+    test("purge deletes a backlog larger than one batch") {
+        // More than two batches of dead, stale jobs, and one live job that stays.
+        dsl().query(
+            "INSERT INTO job (kind, payload, attempts, updated_at) " +
+                "SELECT '${FLAKY.name}', '{}', 20, now() - interval '2 days' FROM generate_series(1, 2500)",
+        ).awaitSingle()
+        dsl().insertInto(JOB).set(JOB.KIND, FLAKY.name).set(JOB.PAYLOAD, org.jooq.JSONB.valueOf("{}")).awaitSingle()
+
+        val worker = worker(Flaky())
+        PurgeJobHandler(dsl(), repository, retention = 1.days) { worker.kinds }
+            .handle(JsonObject(emptyMap())).isOk shouldBe true
+
+        dsl().selectCount().from(JOB).awaitSingle().value1() shouldBe 1
+    }
 })

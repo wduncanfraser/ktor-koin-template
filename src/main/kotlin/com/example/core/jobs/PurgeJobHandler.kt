@@ -1,5 +1,6 @@
 package com.example.core.jobs
 
+import com.example.core.repository.deleteInBatches
 import com.example.core.repository.toUnit
 import com.github.michaelbull.result.Result
 import com.github.michaelbull.result.mapError
@@ -29,7 +30,7 @@ class PurgeJobHandler(
     override val interval: Duration = 1.hours
 
     override suspend fun handle(payload: JsonObject): Result<Unit, JobError> =
-        repository.purge(dsl, registeredKinds(), retention)
+        deleteInBatches { repository.purge(dsl, registeredKinds(), retention, it) }
             .onOk { if (it > 0) logger.info { "Purged $it dead or orphaned jobs" } }
             .toUnit()
             .mapError { JobError("purge failed", it.cause) }

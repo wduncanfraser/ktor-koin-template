@@ -70,13 +70,17 @@ class IdempotencyRepository {
         }.toUnit()
 
     /**
-     * Deletes the keys older than [ttl]: they're expired, and a new request with one of them would take it over anyway.
+     * Deletes up to [limit] keys older than [ttl]: they're expired, and a new request with one of them would take it
+     * over anyway.
      *
      * Returns the number deleted.
      */
-    suspend fun purgeExpired(ctx: DSLContext, ttl: Duration): RepositoryResult<Int> = runWrappingError {
-        ctx.deleteFrom(IDEMPOTENCY_KEY)
+    suspend fun purgeExpired(ctx: DSLContext, ttl: Duration, limit: Int): RepositoryResult<Int> = runWrappingError {
+        val expired = DSL.select(IDEMPOTENCY_KEY.USER_ID, IDEMPOTENCY_KEY.KEY).from(IDEMPOTENCY_KEY)
             .where(IDEMPOTENCY_KEY.CREATED_AT.le(ago(ttl)))
+            .limit(limit)
+        ctx.deleteFrom(IDEMPOTENCY_KEY)
+            .where(DSL.row(IDEMPOTENCY_KEY.USER_ID, IDEMPOTENCY_KEY.KEY).`in`(expired))
             .awaitSingle()
     }
 
