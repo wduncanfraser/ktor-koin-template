@@ -168,6 +168,25 @@ class SecurityIntegrationTest : IntegrationTestBase({
             sessions.bodyAsText() shouldContain DISCORD_USER_ID
         }
 
+        test("gets a new session id, not the one the browser already had") {
+            // Someone else's valid session, planted in the browser before the user signs in.
+            val planted = writeSignedSessionCookie(application.get(), secondTestSession())
+
+            val response = createTestClient { followRedirects = false }.get("/callback") {
+                parameter("state", "s")
+                parameter("code", GOOD_AUTH_CODE)
+                header(HttpHeaders.Cookie, "oauth_state=s; $TEST_SESSION_COOKIE_NAME=$planted")
+            }
+
+            response.status shouldBe HttpStatusCode.Found
+            val issued = response.setCookie().single { it.name == TEST_SESSION_COOKIE_NAME }.value
+            issued shouldNotBe planted
+            val plantedSessions = createTestClient().get("/sessions") {
+                header(HttpHeaders.Cookie, "$TEST_SESSION_COOKIE_NAME=$planted")
+            }
+            plantedSessions.bodyAsText() shouldNotContain DISCORD_USER_ID
+        }
+
         test("a code Discord refuses is a 401 Problem") {
             val response = callback("refused-code")
 

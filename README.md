@@ -87,7 +87,7 @@ Settings come from environment variables (read by `src/main/resources/applicatio
 | `JOBS_RETENTION` | `336h` | How long a dead or orphaned job is kept before it's purged (14 days) |
 | `JOBS_POLL_INTERVAL` | `1s` | How long an idle job worker waits before looking for due jobs again |
 | `IDEMPOTENCY_TTL` | `24h` | How long an `Idempotency-Key` is remembered; a retry after this creates again |
-| `CORS_ALLOWEDHOSTS` | unset | Comma-separated hosts whose `http` and `https` origins may call the API, with credentials (the session cookie). A wildcard is refused at startup. |
+| `CORS_ALLOWEDORIGINS` | unset | Comma-separated origins that may call the API from a browser, with credentials (the session cookie), e.g. `https://app.example.com`. List `https` origins only outside development. A wildcard or a path is refused at startup. |
 | `AUTHENTICATION_SESSIONCOOKIENAME` | `example-cookie-id` | The session cookie's name |
 | `AUTHENTICATION_SESSIONSIGNINGKEY` | required | Hex key that signs session cookies, at least 32 bytes (generate one with `openssl rand -hex 32`); the service won't start without it |
 | `AUTHENTICATION_OAUTH_CLIENTID` / `_CLIENTSECRET` | required | The Discord application's credentials; the service won't start without them |
@@ -97,7 +97,7 @@ Settings come from environment variables (read by `src/main/resources/applicatio
 
 **Browser and service callers.**
 
-- `CORS_ALLOWEDHOSTS` only decides which browser origins may read the API's responses. It isn't access control; authentication is. Requests from other origins are still served, without CORS headers, and tools and other services don't send `Origin` at all.
+- `CORS_ALLOWEDORIGINS` only decides which browser origins may read the API's responses. It isn't access control; authentication is. Requests from other origins are still served, without CORS headers, and tools and other services don't send `Origin` at all.
 - Leave it unset for a service no browser calls. `.env.example` and `compose.yaml` set the Vite dev server's origin.
 - The session is a cookie from the Discord sign-in, which suits a web client. A service called by other services would authenticate them another way, such as bearer tokens or mTLS, which the template doesn't include.
 
