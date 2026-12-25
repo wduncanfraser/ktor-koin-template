@@ -4,11 +4,13 @@ import com.github.michaelbull.result.Result
 import io.opentelemetry.context.Context
 import io.opentelemetry.extension.kotlin.asContextElement
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.reactive.awaitFirstOrNull
 import kotlinx.coroutines.reactive.awaitSingle
 import kotlinx.coroutines.reactor.mono
 import org.jooq.Configuration
 import org.jooq.DSLContext
+import org.jooq.Isolation
+import org.jooq.Readonly
+import org.jooq.TransactionProperty
 
 private class ResultRollbackException(val result: Any?) : Throwable()
 
@@ -33,6 +35,7 @@ private class ResultRollbackException(val result: Any?) : Throwable()
  * value to the caller.
  */
 suspend fun <T : Result<*, *>> DSLContext.resultTransactionCoroutine(
+    vararg properties: TransactionProperty,
     transactional: suspend (Configuration) -> T,
 ): T {
     // `mono` starts a fresh coroutine that doesn't inherit the caller's context, which would drop
@@ -41,7 +44,7 @@ suspend fun <T : Result<*, *>> DSLContext.resultTransactionCoroutine(
     // nest under the request span. See TracingIntegrationTest.
     val otelContext = Context.current()
     return try {
-        transactionPublisher { trx ->
+        transactionPublisher({ trx ->
             // Unconfined runs the transaction body on the thread jOOQ/R2DBC calls back on instead of
             // hopping to another pool; there is no dispatcher for callers to inject here.
             @Suppress("InjectDispatcher")
@@ -52,7 +55,7 @@ suspend fun <T : Result<*, *>> DSLContext.resultTransactionCoroutine(
                 }
                 result
             }
-        }.awaitSingle()
+        }, *properties).awaitSingle()
     } catch (e: ResultRollbackException) {
         @Suppress("UNCHECKED_CAST")
         e.result as T
@@ -67,14 +70,7 @@ suspend fun <T : Result<*, *>> DSLContext.resultTransactionCoroutine(
  * [resultTransactionCoroutine] doesn't give that: under Postgres's default isolation (READ COMMITTED) each
  * statement takes a new snapshot, so a write committed between two statements is visible to the second
  * only. A read-only REPEATABLE READ transaction never fails with a serialization error.
- *
- * jOOQ's R2DBC [DSLContext.transactionPublisher] takes no isolation options, so the transaction's first
- * statement sets them (Postgres accepts `SET TRANSACTION` only before any query).
  */
 suspend fun <T : Result<*, *>> DSLContext.resultReadSnapshotCoroutine(
     transactional: suspend (Configuration) -> T,
-): T = resultTransactionCoroutine { c ->
-    // Completes without a row count, so awaitSingle() would fail.
-    c.dsl().query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY").awaitFirstOrNull()
-    transactional(c)
-}
+): T = resultTransactionCoroutine(Isolation.REPEATABLE_READ, Readonly.READONLY, transactional = transactional)
