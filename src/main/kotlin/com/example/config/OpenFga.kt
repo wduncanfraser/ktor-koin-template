@@ -7,6 +7,7 @@ import com.example.core.jobs.JobHandler
 import com.sksamuel.cohort.HealthCheck
 import com.sksamuel.cohort.HealthCheckResult
 import io.ktor.server.application.Application
+import io.opentelemetry.api.OpenTelemetry
 import io.ktor.server.config.property
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.Serializable
@@ -22,15 +23,17 @@ fun Application.openFgaModule(): Module {
 }
 
 fun openFgaModule(config: OpenFgaConfig) = module {
-    single { OpenFgaAuthorizationService(config, get()) } bind AuthorizationService::class
+    single {
+        OpenFgaAuthorizationService(config, get(), get<OpenTelemetry>().propagators.textMapPropagator)
+    } bind AuthorizationService::class
     single { DeleteTuplesJobHandler(get()) } bind JobHandler::class
 }
 
 /**
- * [storeId], when set, is used directly and is the recommended way to point at a store: OpenFGA
- * store *names* are not unique, so resolving by [storeName] (the convenient default for local/dev
- * and tests, where provisioning creates exactly one `todo` store) picks an arbitrary match if
- * duplicates exist. Prefer setting `OPENFGA_STOREID` in any shared environment.
+ * [storeId], when set, is used directly and is the recommended way to point at a store: OpenFGA store *names* are
+ * not unique. Resolving by [storeName] is the convenient default for local/dev and tests, where provisioning creates
+ * exactly one `todo` store; if several stores have the name, the lookup fails. Set `OPENFGA_STOREID` in any shared
+ * environment.
  */
 @Serializable
 data class OpenFgaConfig(

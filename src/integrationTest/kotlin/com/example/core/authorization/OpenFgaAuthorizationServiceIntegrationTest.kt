@@ -2,12 +2,27 @@ package com.example.core.authorization
 
 import com.example.IntegrationTestBase
 import com.example.IntegrationTestBase.Companion.OPENFGA_IMAGE
+import com.example.IntegrationTestBase.Companion.openfga
 import com.example.config.OpenFgaConfig
 import com.github.michaelbull.result.getError
+import com.sun.net.httpserver.HttpServer
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.collections.shouldNotBeEmpty
+import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.opentelemetry.api.OpenTelemetry
+import io.opentelemetry.api.trace.Span
+import io.opentelemetry.api.trace.SpanContext
+import io.opentelemetry.api.trace.TraceFlags
+import io.opentelemetry.api.trace.TraceState
+import io.opentelemetry.api.trace.propagation.W3CTraceContextPropagator
+import io.opentelemetry.context.propagation.ContextPropagators
+import io.opentelemetry.context.propagation.TextMapPropagator
+import io.opentelemetry.extension.kotlin.asContextElement
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
@@ -16,6 +31,8 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.koin.ktor.ext.get
 import org.testcontainers.containers.GenericContainer
 import org.testcontainers.containers.wait.strategy.Wait
+import java.net.HttpURLConnection
+import java.net.InetSocketAddress
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -70,12 +87,64 @@ class OpenFgaAuthorizationServiceIntegrationTest : IntegrationTestBase({
             val authorizationService = OpenFgaAuthorizationService(
                 OpenFgaConfig(apiUrl = apiUrl, storeName = "todo", storeId = storeId),
                 OpenTelemetry.noop().getTracer("test"),
+                TextMapPropagator.noop(),
             )
             val result = authorizationService.deleteAllTuplesFor(AuthorizationResourceType.TodoList, listId)
 
             result.getError().shouldBeInstanceOf<AuthorizationError.WriteFailed>()
             // Phase 2 (direct relations) must not run after phase 1 failed.
             fga.readTuples(storeId, "todo_list:$listId") shouldContainExactly listOf(owner)
+        }
+    }
+
+    test("a store name more than one store has is refused, and OPENFGA_STOREID still picks one") {
+        val apiUrl = "http://${openfga.host}:${openfga.getMappedPort(OPENFGA_PORT)}"
+        val fga = RawOpenFga(apiUrl)
+        val name = "duplicate-${UUID.randomUUID()}"
+        val first = fga.createStore(name)
+        fga.writeModel(first)
+        fga.createStore(name)
+
+        fun service(storeId: String?) = OpenFgaAuthorizationService(
+            OpenFgaConfig(apiUrl = apiUrl, storeName = name, storeId = storeId),
+            OpenTelemetry.noop().getTracer("test"),
+            TextMapPropagator.noop(),
+        )
+
+        shouldThrow<IllegalStateException> { service(storeId = null).ping() }.message shouldBe
+            "2 OpenFGA stores are named '$name'; set OPENFGA_STOREID to choose one"
+        service(storeId = first).ping()
+    }
+
+    test("requests to OpenFGA carry the caller's trace context") {
+        // A stand-in that records each request's traceparent: the real OpenFGA doesn't report what it received.
+        val received = mutableListOf<String?>()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/") { exchange ->
+                synchronized(received) { received += exchange.requestHeaders.getFirst("traceparent") }
+                exchange.sendResponseHeaders(HttpURLConnection.HTTP_BAD_REQUEST, -1)
+                exchange.close()
+            }
+            start()
+        }
+        try {
+            val openTelemetry =
+                OpenTelemetry.propagating(ContextPropagators.create(W3CTraceContextPropagator.getInstance()))
+            val service = OpenFgaAuthorizationService(
+                OpenFgaConfig(apiUrl = "http://127.0.0.1:${server.address.port}", storeName = "todo", storeId = null),
+                openTelemetry.getTracer("test"),
+                openTelemetry.propagators.textMapPropagator,
+            )
+            val traceId = "4bf92f3577b34da6a3ce929d0e0e4736"
+            val span = Span.wrap(
+                SpanContext.create(traceId, "00f067aa0ba902b7", TraceFlags.getSampled(), TraceState.getDefault()),
+            )
+
+            withContext(span.asContextElement()) { runCatching { service.ping() } }
+
+            synchronized(received) { received.shouldNotBeEmpty().first() }.shouldNotBeNull() shouldContain traceId
+        } finally {
+            server.stop(0)
         }
     }
 })
