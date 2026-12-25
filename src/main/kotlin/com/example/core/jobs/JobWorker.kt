@@ -15,14 +15,15 @@ import io.opentelemetry.api.trace.SpanKind
 import io.opentelemetry.api.trace.StatusCode
 import io.opentelemetry.api.trace.Tracer
 import io.opentelemetry.extension.kotlin.asContextElement
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -125,7 +126,7 @@ class JobWorker(
             launch {
                 var failedWait: Duration? = null
                 while (isActive && !stopping.get()) {
-                    val ran = claimAndRun(1)
+                    val ran = claimAndRunGuarded()
                     if (ran == null) {
                         failedWait = failedWait?.let(::nextClaimWait) ?: config.pollIntervalDuration
                         delay(failedWait)
@@ -168,6 +169,18 @@ class JobWorker(
      * [limit] suits tests and one-off runs, not a worker loop.
      */
     suspend fun runDue(limit: Int): Int = claimAndRun(limit) ?: 0
+
+    /**
+     * [claimAndRun] of one job, for a worker loop: anything it throws, other than the loop's own cancellation, is
+     * logged and counts as a failed claim, so the loop keeps running.
+     */
+    private suspend fun claimAndRunGuarded(): Int? = try {
+        claimAndRun(1)
+    } catch (@Suppress("TooGenericExceptionCaught") e: Throwable) {
+        currentCoroutineContext().ensureActive()
+        logger.error(e) { "Job worker loop failed; it continues after a wait" }
+        null
+    }
 
     /** [runDue], but returns null when the claim failed, so a loop can wait longer. */
     private suspend fun claimAndRun(limit: Int): Int? {
@@ -217,9 +230,10 @@ class JobWorker(
         withTimeout(handler.kind.timeout) { handler.handle(job.payload) }
     } catch (e: TimeoutCancellationException) {
         Err(JobError("timed out after ${handler.kind.timeout}", e))
-    } catch (e: CancellationException) {
-        throw e
-    } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+    } catch (@Suppress("TooGenericExceptionCaught") e: Throwable) {
+        // Only the worker's own cancellation ends the run. Anything else, an Error such as NotImplementedError or a
+        // CancellationException from something the handler awaited included, is a failed attempt.
+        currentCoroutineContext().ensureActive()
         Err(JobError(e.message ?: e::class.simpleName.orEmpty(), e))
     }
 

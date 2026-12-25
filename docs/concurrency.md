@@ -16,6 +16,6 @@ In this template, todo lists and todos carry a version, and `PUT` and `DELETE` o
 
 ## How it works
 
-The service reads the row with `FOR UPDATE`, which locks it until the transaction ends. It compares the row's version with `If-Match`, applies the change through the domain model, and writes it with `UPDATE ... SET version = version + 1 WHERE id = ? AND version = ?`.
+The service reads the row with `FOR NO KEY UPDATE`, which locks it against other changes until the transaction ends. It doesn't wait on a todo being created in a list: that insert's foreign key check locks the list with `FOR KEY SHARE`, which `FOR UPDATE` would wait for. It compares the row's version with `If-Match`, applies the change through the domain model, and writes it with `UPDATE ... SET version = version + 1 WHERE id = ? AND version = ?`.
 
 The lock keeps the version from changing between the check and the write. The version in the `WHERE` is a safety net: a write path that skipped the lock would update nothing and fail with a 500, instead of silently losing an update. A delete with `If-Match` reads under the lock and compares the same way.
