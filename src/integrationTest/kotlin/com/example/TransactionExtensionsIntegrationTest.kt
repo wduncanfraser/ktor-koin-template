@@ -100,4 +100,14 @@ class TransactionExtensionsIntegrationTest : IntegrationTestBase({
 
         result shouldBe Ok(Triple(1L, 1L, 1))
     }
+
+    test("resultReadSnapshotCoroutine can't write") {
+        val ctx = application.get<DSLContext>()
+        val repository = application.get<TodoListRepository>()
+        val id = UUID.randomUUID()
+        val list = TodoListForSave(id = id, name = "Read-only", description = null, createdByUserId = "test-user")
+
+        ctx.resultReadSnapshotCoroutine { c -> repository.insert(c, list) }.isErr shouldBe true
+        repository.getById(ctx, id) shouldBe Err(RepositoryError.RecordNotFound)
+    }
 })
