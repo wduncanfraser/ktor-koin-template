@@ -7,14 +7,14 @@ Users sign in with Discord (OAuth 2.0). The service keeps each session in Valkey
 - **`GET /login`** generates a random `state`, binds it to the browser with an `oauth_state` cookie, and redirects to Discord. The cookie lasts 10 minutes and is `HttpOnly` and `SameSite=Lax`, so it survives the redirect back from Discord.
 - **`GET /callback`** checks the `state` Discord returns against the cookie before anything else. This stops login CSRF, where another site signs the user in to an account of its choosing. It then exchanges the code for tokens, stores the session, sets the session cookie, and redirects to `AUTHENTICATION_OAUTH_POSTLOGINREDIRECTURL`.
 - **Single-use state.** `/callback` clears the `oauth_state` cookie whatever the outcome.
-- **Failures.** A mismatched `state`, denied consent (an `error` and no `code`) or a code Discord rejects is a 401, not a new login. If Discord can't be reached or fails, it's a 502.
+- **Failures.** A mismatched `state`, denied consent (an `error` and no `code`) or a code Discord rejects (a 400 or 401 answer) is a 401, not a new login. If Discord can't be reached, or answers with anything else (a 429 included), it's a 502.
 
 ## Sessions
 
 - **Storage.** The session, with the user's OAuth tokens, is stored in Valkey. The tokens never reach the browser. Each user's sessions are also listed in an index, for `GET /sessions`. The index expires with the user's last session.
 - **Cookie.** The cookie holds the session id, signed with `AUTHENTICATION_SESSIONSIGNINGKEY`. It's named by `AUTHENTICATION_SESSIONCOOKIENAME`, and it's `HttpOnly`, `SameSite=Lax`, and `Secure` when `AUTHENTICATION_OAUTH_CALLBACKURL` is `https`.
 - **Lifetime.** A session expires with the user's Discord token. The cookie's `Max-Age` runs until the session expires, and it's re-sent with the new expiry after a refresh.
-- **Refresh.** Within a day of expiry, the next request refreshes the tokens with Discord and re-sends the cookie. If Discord refuses the refresh, the request is a 401 and the user signs in again. A session with no refresh token is used until it expires, then the user signs in again. If Discord can't be reached, the request goes ahead with the current session, which hasn't expired yet, and the next request tries again.
+- **Refresh.** Within a day of expiry, the next request refreshes the tokens with Discord and re-sends the cookie. If Discord refuses the refresh (a 400 or 401 answer), the request is a 401 and the user signs in again. A session with no refresh token is used until it expires, then the user signs in again. If Discord can't be reached, or answers with anything else (a 429 included), the request goes ahead with the current session, which hasn't expired yet, and the next request tries again. A refresh that has started finishes even if the request is cancelled: Discord may already have replaced the refresh token.
 - **Refreshes at the same time.** A page's first calls can all try to refresh the same session. If the provider accepts a refresh token only once, the first refresh wins and the others are refused. So a refused refresh reads the session again: if another request has already refreshed it, the request uses that session instead of being a 401.
 
 ## Requiring a session
