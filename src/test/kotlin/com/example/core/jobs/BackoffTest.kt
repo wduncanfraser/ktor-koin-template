@@ -25,4 +25,9 @@ class BackoffTest : FunSpec({
         backoff(100, Fixed(1.0)) shouldBe 1.hours
         backoff(100, Fixed(0.0)) shouldBe 30.minutes
     }
+
+    test("a loop's wait after failed claims doubles up to 30 seconds") {
+        generateSequence(1.seconds, ::nextClaimWait).take(7).toList() shouldBe
+            listOf(1, 2, 4, 8, 16, 30, 30).map { it.seconds }
+    }
 })
