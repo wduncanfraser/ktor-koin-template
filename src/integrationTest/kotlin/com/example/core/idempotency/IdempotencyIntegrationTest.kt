@@ -141,10 +141,15 @@ class IdempotencyIntegrationTest : IntegrationTestBase({
 
     test("a request that fails isn't remembered, so its key can be retried") {
         val client = createAuthenticatedTestClient()
+        val gone = client.createList().body<TodoListResponseContract>().id
         val listId = client.createList().body<TodoListResponseContract>().id
+        // Only the row: its tuples stay, so the permission check passes, the key is claimed, and the insert fails.
+        application.get<DSLContext>().deleteFrom(TODO_LIST).where(TODO_LIST.ID.eq(UUID.fromString(gone))).awaitSingle()
         val body = """{"name":"Milk"}"""
 
-        client.createTodo(UUID.randomUUID(), body, key = "key-1").status shouldBe HttpStatusCode.NotFound
+        client.createTodo(gone, body, key = "key-1").status shouldBe HttpStatusCode.NotFound
+        count(IDEMPOTENCY_KEY) shouldBe 0
+        // A remembered key would make this, another path, a reused key.
         client.createTodo(listId, body, key = "key-1").status shouldBe HttpStatusCode.Created
 
         count(TODO) shouldBe 1

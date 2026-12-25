@@ -14,7 +14,7 @@ CI checks every PR, merges go through a queue, and Dependabot keeps dependencies
 - DB codegen drift: run the migrations image (which rewrites the schema dump) and `jooqCodegen`, then `git diff`;
 - image pin drift: `scripts/check-image-pins.sh`;
 - Docker builds of the service and migrations images, each with a Trivy scan;
-- `dependency-submission`, which sends the resolved Gradle dependency graph to GitHub, so Dependabot alerts cover transitive dependencies.
+- `dependency-submission`, on pushes to `main`, which sends the resolved Gradle dependency graph to GitHub, so Dependabot alerts cover transitive dependencies.
 
 `required-pr-checks` gathers the results into one status, for branch protection and the merge queue.
 
