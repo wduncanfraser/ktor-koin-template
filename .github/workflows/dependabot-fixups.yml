@@ -10,15 +10,19 @@ permissions:
 # on Dependabot PRs and pushes the result back to the PR branch:
 # - gradle.lockfile, after a gradle/libs.versions.toml bump;
 # - image tags copied into tests and workflows, after a compose.yaml or Dockerfile bump.
+# Regenerating the lockfile runs the bumped Gradle plugins, so `fixups` runs it without the push token
+# and hands over a patch; `push` holds the token, runs no code from the PR, and accepts only the paths
+# these fixups change.
 jobs:
   fixups:
     # Only run for Dependabot PRs; other PRs make these changes locally.
     if: ${{ github.actor == 'dependabot[bot]' }}
     runs-on: ubuntu-24.04
     env:
-      # Whether the push token is set. The token itself is given only to the push step, so the code
-      # the steps before it run from the PR branch never sees it.
+      # Whether the push token is set; the token itself is only given to the push job.
       HAS_PUSH_TOKEN: ${{ secrets.DEPENDABOT_PUSH_TOKEN != '' }}
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
 
     steps:
     - name: Check for push token
@@ -51,21 +55,62 @@ jobs:
       if: ${{ env.HAS_PUSH_TOKEN == 'true' }}
       run: scripts/check-image-pins.sh --fix
 
-    - name: Commit and push changes
+    - name: Write the changes as a patch
+      id: diff
       if: ${{ env.HAS_PUSH_TOKEN == 'true' }}
-      env:
-        # A token (stored as a Dependabot secret) rather than the default GITHUB_TOKEN: a push
-        # authenticated with GITHUB_TOKEN does not re-trigger the Delivery workflow, so the required PR
-        # checks would never re-run against the fixed-up commit. Needs contents: write on this repo.
-        PUSH_TOKEN: ${{ secrets.DEPENDABOT_PUSH_TOKEN }}
-        BRANCH: ${{ github.head_ref }}
       run: |
         if git diff --quiet; then
           echo "Lockfile and image pins already up to date; nothing to commit."
-          exit 0
+          echo "changed=false" >> "$GITHUB_OUTPUT"
+        else
+          git diff --binary > "$RUNNER_TEMP/fixups.patch"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
         fi
+
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: ${{ steps.diff.outputs.changed == 'true' }}
+      with:
+        name: fixups-patch
+        path: ${{ runner.temp }}/fixups.patch
+        retention-days: 1
+
+  push:
+    needs: fixups
+    if: ${{ needs.fixups.outputs.changed == 'true' }}
+    runs-on: ubuntu-24.04
+
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        ref: ${{ github.head_ref }}
+        persist-credentials: false
+
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: fixups-patch
+        path: ${{ runner.temp }}
+
+    - name: Apply the patch
+      run: |
+        git apply --index "$RUNNER_TEMP/fixups.patch"
+        # Only what the fixups change: anything else came from the build, not from them.
+        unexpected=$(git diff --cached --name-only |
+          grep -Ev '^(gradle\.lockfile|src/integrationTest/.*|\.github/workflows/.*)$' || true)
+        if [ -n "$unexpected" ]; then
+          echo "::error::The fixups changed files they shouldn't: $unexpected"
+          exit 1
+        fi
+
+    - name: Commit and push changes
+      env:
+        # A token (stored as a Dependabot secret) rather than the default GITHUB_TOKEN: a push
+        # authenticated with GITHUB_TOKEN does not re-trigger the Delivery workflow, so the required PR
+        # checks would never re-run against the fixed-up commit. Needs contents and workflows
+        # write on this repo (the synced tags include delivery.yml's).
+        PUSH_TOKEN: ${{ secrets.DEPENDABOT_PUSH_TOKEN }}
+        BRANCH: ${{ github.head_ref }}
+      run: |
         git config user.name "dependabot[bot]"
         git config user.email "49699333+dependabot[bot]@users.noreply.github.com"
-        git add -u
         git commit -m "Regenerate gradle lockfile and sync image pins"
         git push "https://x-access-token:${PUSH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/${BRANCH}"
