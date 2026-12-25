@@ -28,3 +28,12 @@ The service never redirects to `/login`. A frontend sends the user there itself,
 - **`POST /logout`** deletes the session and its cookie and answers 204, with or without a session. It's a POST so another site can't sign a user out: `SameSite=Lax` sends the cookie on a cross-site GET navigation, but not on a POST. A frontend calls it with `fetch` and then routes the user itself.
 
 Signing in locally needs a Discord application; see [Running Locally](../README.md#running-locally). The cookie, provider and redirect settings are in [Configuration](../README.md#configuration).
+
+## Replacing sign-in
+
+Discord and server-side sessions are an example. A service behind a central OpenID Connect (OIDC) provider might check a JWT on each request instead, or leave that to a gateway. The rest of the service doesn't depend on the mechanism.
+
+- **What stays.** Every protected request is authenticated before routing, and one that isn't gets a 401 Problem. Controllers take the user's id from the principal (`call.requirePrincipal().userId`). Services and authorization checks see only that id.
+- **What changes.** Replace the `auth-session` provider in `config/Security.kt` with one for the new mechanism, such as Ktor's `jwt` provider, and name it in `authenticate(...)` in `config/Api.kt`. `requirePrincipal()` (`core/api/extensions/PrincipalExtensions.kt`) then returns the new principal, which must carry the user's id. Change the contract's `SessionCookie` security scheme to match (`type: http` with `scheme: bearer`, for a JWT).
+- **What goes away with JWTs.** The Discord client, the session store, the session cookie and its settings, and `/login`, `/callback`, `/logout` and `/sessions`. Sessions are the only use of Valkey, so it goes too.
+- **User ids.** OpenFGA's relationships name users by id. If the new provider's ids (a JWT's `sub`) differ from Discord's, the existing relationships need migrating.
