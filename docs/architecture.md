@@ -46,7 +46,7 @@ Every layer returns a typed result, using the `kotlin-result` library rather tha
 
 - **Rollback on error.** `resultTransactionCoroutine` wraps jOOQ's `transactionCoroutine` and rolls the transaction back when the block returns an error (`Err`).
 - **Consistent pages.** A paged listing runs its count and page queries in `resultReadSnapshotCoroutine`, a `REPEATABLE READ READ ONLY` transaction. Under Postgres's default isolation, each statement sees its own snapshot, so a write committed between the two queries could make the total disagree with the rows.
-- **Locks.** An update reads its row with `FOR UPDATE`, waiting at most 5 seconds for the lock (`lock_timeout`). A wait that times out is `RepositoryError.LockTimeout`, and the request a 500, rather than a request holding a pooled connection indefinitely.
+- **Locks.** An update reads its row with `FOR NO KEY UPDATE` ([Concurrency](concurrency.md#how-it-works)), waiting at most 5 seconds for the lock (`lock_timeout`). A wait that times out is `RepositoryError.LockTimeout`, and the request a 500, rather than a request holding a pooled connection indefinitely.
 
 ## Business rules
 

@@ -70,6 +70,15 @@ private class Slow : JobHandler {
     }
 }
 
+private val BROKEN = JobKind("test.broken")
+
+/** Throws an Error, not an Exception, as a handler that isn't written yet would. */
+private class Broken : JobHandler {
+    override val kind = BROKEN
+
+    override suspend fun handle(payload: JsonObject): Result<Unit, JobError> = TODO("not written yet")
+}
+
 private class Recurring : JobHandler {
     val runs = AtomicInteger()
     override val kind = RECURRING
@@ -107,6 +116,26 @@ class JobsIntegrationTest : IntegrationTestBase({
         worker.stop()
         running.join()
         handler.runs shouldHaveSize 3
+    }
+
+    test("a handler that throws an Error fails its run, and the worker keeps running jobs") {
+        val handler = Flaky()
+        val worker = JobWorker(
+            dsl(), repository, listOf(Broken(), handler), testJobsConfig(workers = 1), SimpleMeterRegistry(),
+            OpenTelemetry.noop().getTracer("test"),
+        )
+        enqueue(kind = BROKEN)
+        val running = worker.start(this)
+
+        enqueue(n = 1)
+        eventually(5.seconds) { jobCount(FLAKY) shouldBe 0 }
+
+        worker.stop()
+        running.join()
+        val broken = job()
+        broken.kind shouldBe BROKEN.name
+        broken.attempts shouldBe 1
+        broken.lastError shouldBe "An operation is not implemented: not written yet"
     }
 
     test("a failed job is retried later, and deleted once it succeeds") {

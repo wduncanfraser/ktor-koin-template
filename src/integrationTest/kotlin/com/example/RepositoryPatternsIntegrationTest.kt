@@ -1,6 +1,7 @@
 package com.example
 
 import com.example.core.repository.RepositoryError
+import com.example.core.repository.runWrappingError
 import com.example.todolist.domain.TodoListForSave
 import com.example.todolist.repository.TodoListRepository
 import com.github.michaelbull.result.get
@@ -11,6 +12,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.reactive.awaitFirstOrNull
 import org.jooq.DSLContext
 import org.koin.ktor.ext.get
 import java.time.Duration
@@ -115,6 +117,43 @@ class RepositoryPatternsIntegrationTest : IntegrationTestBase({
 
             result.isErr shouldBe true
             result.getError().shouldBeInstanceOf<RepositoryError.LockTimeout>()
+        }
+    }
+
+    test("getById's lock doesn't wait on a todo being created in the list") {
+        val ctx = application.get<DSLContext>()
+        val repository = application.get<TodoListRepository>()
+        val id = UUID.randomUUID()
+        repository.insert(
+            ctx.configuration(),
+            TodoListForSave(id = id, name = "Lock test", description = null, createdByUserId = "test-user"),
+        ).isOk shouldBe true
+
+        val lockAcquired = CompletableDeferred<Unit>()
+        val releaseLock = CompletableDeferred<Unit>()
+
+        coroutineScope {
+            // A todo insert's foreign key check takes FOR KEY SHARE on its list, and holds it until it commits.
+            val creating = async {
+                ctx.resultTransactionCoroutine { config ->
+                    val result = runWrappingError {
+                        config.dsl().resultQuery("SELECT 1 FROM todo_list WHERE id = {0} FOR KEY SHARE", id)
+                            .awaitFirstOrNull()
+                    }
+                    lockAcquired.complete(Unit)
+                    releaseLock.await()
+                    result
+                }
+            }
+            lockAcquired.await()
+
+            val result = ctx.resultTransactionCoroutine { config ->
+                repository.getById(config.dsl(), id, lockRecords = true, lockWait = Duration.ofMillis(100))
+            }
+
+            releaseLock.complete(Unit)
+            creating.await()
+            result.isOk shouldBe true
         }
     }
 
