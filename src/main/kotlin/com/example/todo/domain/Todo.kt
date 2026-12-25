@@ -47,7 +47,7 @@ data class TodoForCreate(
 data class TodoForUpdate(
     val id: UUID,
     val name: String,
-    val completed: Boolean?,
+    val completed: Boolean,
 )
 
 /**
@@ -62,10 +62,10 @@ data class TodoForSave(
 ) {
     fun update(update: TodoForUpdate) {
         name = update.name
-        completedAt = if (update.completed == false) {
-            null
-        } else {
+        completedAt = if (update.completed) {
             completedAt ?: Clock.System.now()
+        } else {
+            null
         }
     }
 }

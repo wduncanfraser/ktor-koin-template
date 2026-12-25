@@ -32,6 +32,11 @@ import io.lettuce.core.codec.StringCodec
 import io.lettuce.core.output.StatusOutput
 import io.lettuce.core.protocol.CommandArgs
 import io.lettuce.core.protocol.CommandType
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -40,6 +45,8 @@ import java.util.UUID
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 class SecurityIntegrationTest : IntegrationTestBase({
     context("OAuth state") {
@@ -333,6 +340,44 @@ class SecurityIntegrationTest : IntegrationTestBase({
 
             response.status shouldBe HttpStatusCode.OK
             Json.decodeFromString<UserSession>(storage.read(sessionId)) shouldBe other
+        }
+
+        test("a refresh that has started finishes even if the request is cancelled") {
+            val storage = RedisSessionStorage(lazyOf(application.get<StatefulRedisConnection<String, String>>()))
+            val sessionId = UUID.randomUUID().toString()
+            val session = defaultTestSession().copy(
+                refreshToken = GOOD_REFRESH_TOKEN,
+                expiration = Clock.System.now() + 2.hours,
+            )
+            storage.write(sessionId, Json.encodeToString(session))
+            suspend fun storedRefreshToken() = Json.decodeFromString<UserSession>(storage.read(sessionId)).refreshToken
+            val started = CompletableDeferred<Unit>()
+            val discordAnswers = CompletableDeferred<Unit>()
+            onRefresh = {
+                started.complete(Unit)
+                discordAnswers.await()
+            }
+
+            try {
+                val request = async {
+                    createTestClient().get("/api/v1/todo-lists") {
+                        header(HttpHeaders.Cookie, "$TEST_SESSION_COOKIE_NAME=${signedSessionCookie(sessionId)}")
+                    }
+                }
+                started.await()
+                request.cancelAndJoin()
+                discordAnswers.complete(Unit)
+
+                // Discord has replaced the refresh token, so the stored session must get the new one.
+                withTimeout(5.seconds) {
+                    while (storedRefreshToken() == GOOD_REFRESH_TOKEN) {
+                        delay(50.milliseconds)
+                    }
+                }
+            } finally {
+                onRefresh = {}
+            }
+            storedRefreshToken() shouldBe "next-refresh-token"
         }
 
         test("a logout while the session is being refreshed holds: the refresh doesn't bring it back") {
