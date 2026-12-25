@@ -9,6 +9,7 @@ import io.ktor.server.application.*
 import io.ktor.server.config.*
 import io.micrometer.prometheusmetrics.PrometheusMeterRegistry
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
@@ -35,8 +36,9 @@ fun jobsModule(config: JobsConfig): Module = module {
 }
 
 /**
- * Starts the job workers with the application and stops them with it: on shutdown they finish their current jobs,
- * for up to the shutdown grace period. A job still running then is reclaimed once its lease passes.
+ * Starts the job workers with the application and stops them with it: when shutdown starts they stop claiming, and
+ * finish their current jobs for up to the shutdown grace period, while requests drain. A job still running then is
+ * reclaimed once its lease passes.
  */
 fun Application.configureJobs() =
     configureJobs(gracePeriod = property<Long>("ktor.deployment.shutdownGracePeriod").milliseconds)
@@ -50,12 +52,21 @@ fun Application.configureJobs(gracePeriod: Duration) {
     monitor.subscribe(ApplicationStarted) {
         if (config.workers > 0) running = worker.start(this)
     }
-    monitor.subscribe(ApplicationStopping) {
+    var drained: Job? = null
+
+    // As soon as shutdown starts, before requests drain (ApplicationStopping is raised only after they have): stop
+    // claiming, and give the running jobs the grace period alongside the requests.
+    monitor.subscribe(ApplicationStopPreparing) {
         worker.stop()
-        running?.let { job ->
-            runBlocking { withTimeoutOrNull(gracePeriod) { job.join() } }
-            job.cancel()
+        drained = running?.let { job ->
+            launch {
+                withTimeoutOrNull(gracePeriod) { job.join() }
+                job.cancel()
+            }
         }
+    }
+    monitor.subscribe(ApplicationStopping) {
+        runBlocking { drained?.join() }
     }
 }
 

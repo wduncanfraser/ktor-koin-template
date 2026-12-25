@@ -2,6 +2,7 @@ package com.example.core.jobs
 
 import com.example.IntegrationTestBase
 import com.example.IntegrationTestBase.Companion.testJobsConfig
+import com.example.config.configureJobs
 import com.example.generated.db.tables.references.JOB
 import com.example.resultTransactionCoroutine
 import com.github.michaelbull.result.Err
@@ -15,6 +16,8 @@ import io.kotest.matchers.doubles.shouldBeGreaterThanOrEqual
 import io.kotest.matchers.doubles.shouldBeLessThan
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import io.ktor.server.application.*
+import io.ktor.server.testing.*
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import io.micrometer.prometheusmetrics.PrometheusConfig
 import io.micrometer.prometheusmetrics.PrometheusMeterRegistry
@@ -34,7 +37,9 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.jooq.DSLContext
 import org.jooq.impl.DSL
+import org.koin.dsl.module
 import org.koin.ktor.ext.get
+import org.koin.ktor.plugin.KoinIsolated
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration
@@ -116,6 +121,34 @@ class JobsIntegrationTest : IntegrationTestBase({
         worker.stop()
         running.join()
         handler.runs shouldHaveSize 3
+    }
+
+    test("workers stop claiming as soon as shutdown starts, before requests drain") {
+        val handler = Flaky()
+        val worker = JobWorker(
+            dsl(), repository, listOf(handler), testJobsConfig(workers = 1), SimpleMeterRegistry(),
+            OpenTelemetry.noop().getTracer("test"),
+        )
+        val app = TestApplication {
+            application {
+                install(KoinIsolated) {
+                    modules(module { single { worker }; single { testJobsConfig(workers = 1) } })
+                }
+                configureJobs(gracePeriod = 5.seconds)
+            }
+        }
+        app.start()
+        try {
+            app.application.monitor.raise(ApplicationStopPreparing, app.application.environment)
+            // A loop finishes the claim it's in, so wait out one poll interval before there's a job to claim.
+            delay(1.5.seconds)
+            enqueue()
+            delay(3.seconds) // three more poll intervals
+            jobCount(FLAKY) shouldBe 1
+            handler.runs shouldHaveSize 0
+        } finally {
+            app.stop()
+        }
     }
 
     test("a handler that throws an Error fails its run, and the worker keeps running jobs") {
