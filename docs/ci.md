@@ -33,7 +33,9 @@ Dependabot changes some files but not the files derived from them. `.github/work
 - after a `gradle/libs.versions.toml` bump, it regenerates `gradle.lockfile`;
 - after an image bump, it updates the copied image tags (next section).
 
-It pushes with a token stored as the Dependabot secret `DEPENDABOT_PUSH_TOKEN` (Settings → Secrets and variables → Dependabot): a fine-grained token with **Contents: read and write** on this repository. A push made with the default `GITHUB_TOKEN` wouldn't run CI again. Without the secret, the workflow skips with a warning; run `./gradlew dependencies --write-locks` or `scripts/check-image-pins.sh --fix` on the PR branch and push instead.
+Regenerating the lockfile runs the bumped Gradle plugins, so one job makes the changes without the push token and hands them over as a patch. A second job holds the token, runs nothing from the PR, and pushes the patch only if it changes nothing but `gradle.lockfile`, the integration tests and the workflows (where the image tags are copied).
+
+It pushes with a token stored as the Dependabot secret `DEPENDABOT_PUSH_TOKEN` (Settings → Secrets and variables → Dependabot): a fine-grained token with **Contents** and **Workflows** read and write on this repository. It needs Workflows because the copied tags include `.github/workflows/delivery.yml`'s, and GitHub refuses a push that changes a workflow without it. A push made with the default `GITHUB_TOKEN` wouldn't run CI again. Without the secret, the workflow skips with a warning; run `./gradlew dependencies --write-locks` or `scripts/check-image-pins.sh --fix` on the PR branch and push instead.
 
 ## Image pins
 
