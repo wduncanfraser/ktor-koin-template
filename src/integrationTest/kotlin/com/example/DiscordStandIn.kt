@@ -26,6 +26,9 @@ const val GOOD_AUTH_CODE = "good-code"
 /** A sign-in code whose token exchange fails as if Discord were down. */
 const val TOKEN_OUTAGE_CODE = "token-outage"
 
+/** A sign-in code whose token exchange Discord rate-limits (a 429). */
+const val RATE_LIMITED_CODE = "rate-limited"
+
 /** A sign-in code whose token works but whose identity lookup fails as if Discord were down. */
 const val IDENTITY_OUTAGE_CODE = "identity-outage"
 
@@ -34,6 +37,9 @@ const val GOOD_REFRESH_TOKEN = "good-refresh-token"
 
 /** A refresh token whose refresh finds Discord unavailable (a 503). */
 const val OUTAGE_REFRESH_TOKEN = "refresh-outage"
+
+/** A refresh token whose refresh Discord rate-limits (a 429). */
+const val RATE_LIMITED_REFRESH_TOKEN = "refresh-rate-limited"
 
 /**
  * A refresh token the stand-in refuses as already used, the way a provider that rotates refresh tokens refuses one
@@ -82,10 +88,18 @@ private fun MockRequestHandleScope.token(form: Parameters): HttpResponseData {
         refresh && form["refresh_token"] == GOOD_REFRESH_TOKEN -> tokens("refreshed-access-token")
         refresh && form["refresh_token"] == OUTAGE_REFRESH_TOKEN -> respondError(HttpStatusCode.ServiceUnavailable)
         code == TOKEN_OUTAGE_CODE -> respondError(HttpStatusCode.ServiceUnavailable)
+        refresh && form["refresh_token"] == RATE_LIMITED_REFRESH_TOKEN || code == RATE_LIMITED_CODE -> rateLimited()
         code == GOOD_AUTH_CODE || code == IDENTITY_OUTAGE_CODE -> tokens("$code-token")
         else -> respond("""{"error":"invalid_grant"}""", HttpStatusCode.BadRequest, JSON_HEADERS)
     }
 }
+
+/** Discord's answer when rate-limited: a 429 with a JSON body, not an OAuth error. */
+private fun MockRequestHandleScope.rateLimited(): HttpResponseData = respond(
+    """{"message":"You are being rate limited.","retry_after":1.5,"global":false}""",
+    HttpStatusCode.TooManyRequests,
+    JSON_HEADERS,
+)
 
 private fun MockRequestHandleScope.tokens(accessToken: String): HttpResponseData = respond(
     """{"access_token":"$accessToken","token_type":"Bearer","refresh_token":"next-refresh-token",""" +

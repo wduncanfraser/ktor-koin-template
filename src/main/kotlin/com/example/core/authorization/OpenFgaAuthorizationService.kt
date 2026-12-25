@@ -70,6 +70,9 @@ class OpenFgaAuthorizationService(
         .apiUrl(openFgaConfig.apiUrl)
         .connectTimeout(OPENFGA_CONNECT_TIMEOUT.toJavaDuration())
         .readTimeout(OPENFGA_CALL_TIMEOUT.toJavaDuration())
+        // No retries, so a call takes at most the one timeout: a failure fails the request, and a job retries through
+        // the queue. The SDK would otherwise retry timeouts, 429s and 5xx, each with its own timeout.
+        .maxRetries(0)
 
     // Every request carries the trace context, so OpenFGA's own spans can join the caller's trace.
     private val client =
