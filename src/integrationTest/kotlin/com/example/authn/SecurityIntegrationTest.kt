@@ -132,6 +132,20 @@ class SecurityIntegrationTest : IntegrationTestBase({
             response.body<ProblemDetailsContract>().type shouldBe ProblemDetailsDefaults.BadRequest.TYPE
         }
 
+        test("a known path with a trailing slash is a 404 Problem, not a 405") {
+            val client = createAuthenticatedTestClient()
+            val responses = listOf(
+                client.get("/api/v1/todo-lists/"),
+                client.delete("/api/v1/todo-lists/${UUID.randomUUID()}/"),
+            )
+
+            responses.forEach { response ->
+                response.status shouldBe HttpStatusCode.NotFound
+                response.headers[HttpHeaders.Allow] shouldBe null
+                response.body<ProblemDetailsContract>().type shouldBe ProblemDetailsDefaults.NotFound.TYPE
+            }
+        }
+
         test("an unknown path is a 404 Problem") {
             val response = createAuthenticatedTestClient().get("/api/v1/no-such-path")
 

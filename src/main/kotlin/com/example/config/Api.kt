@@ -67,8 +67,12 @@ private fun ApplicationCall.respondUnmatched(): Nothing {
     )
 }
 
-/** The methods of every route whose path matches [path], from the routing tree. */
+/**
+ * The methods of every route whose path matches [path], from the routing tree. Routing treats a trailing slash as
+ * part of the path, so `/todo-lists/` matches no route, not `/todo-lists`'s.
+ */
 private fun ApplicationCall.allowedMethods(path: String): List<HttpMethod> {
+    if (path.length > 1 && path.endsWith('/')) return emptyList()
     val segments = path.split('/').filter { it.isNotEmpty() }
     return application.plugin(RoutingRoot).getAllRoutes().mapNotNull { node ->
         val selectors = generateSequence(node) { it.parent }.map { it.selector }.toList().asReversed()
