@@ -5,6 +5,7 @@ import com.example.GOOD_AUTH_CODE
 import com.example.GOOD_REFRESH_TOKEN
 import com.example.IDENTITY_OUTAGE_CODE
 import com.example.IntegrationTestBase
+import com.example.OUTAGE_REFRESH_TOKEN
 import com.example.TOKEN_OUTAGE_CODE
 import com.example.core.api.ProblemDetailsDefaults
 import com.example.generated.api.models.ProblemDetailsContract
@@ -232,6 +233,17 @@ class SecurityIntegrationTest : IntegrationTestBase({
             reissued.value shouldBe cookie
             // Re-issued to last as long as the refreshed session, not the 2 hours the old one had left.
             reissued.maxAge shouldBeExpiryIn 7.days
+        }
+
+        test("one near expiry is kept when Discord can't be reached to refresh it") {
+            val cookie = cookieFor(OUTAGE_REFRESH_TOKEN, 2.hours)
+
+            val response = createTestClient().get("/api/v1/todo-lists") {
+                header(HttpHeaders.Cookie, "$TEST_SESSION_COOKIE_NAME=$cookie")
+            }
+
+            response.status shouldBe HttpStatusCode.OK
+            response.setCookie().none { it.name == TEST_SESSION_COOKIE_NAME } shouldBe true
         }
 
         test("one far from expiry keeps its cookie") {

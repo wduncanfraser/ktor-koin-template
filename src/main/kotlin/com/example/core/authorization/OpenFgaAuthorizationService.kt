@@ -38,12 +38,18 @@ import kotlinx.coroutines.withContext
 import java.net.http.HttpRequest
 import java.util.UUID
 import java.util.function.Consumer
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.toJavaDuration
 
 private val logger = KotlinLogging.logger {}
 
 // OpenFGA caps a single Write request at OPENFGA_MAX_TUPLES_PER_WRITE tuples (default 100). A bulk
 // cleanup can exceed that, so deletes are chunked at this size (see [deleteKeysChunked]).
 private const val MAX_TUPLES_PER_WRITE = 100
+
+/** How long connecting to OpenFGA, and each call to it, may take. */
+private val OPENFGA_CONNECT_TIMEOUT = 5.seconds
+private val OPENFGA_CALL_TIMEOUT = 10.seconds
 
 /**
  * [AuthorizationService] backed by a real OpenFGA store. [check] evaluates the requested
@@ -60,7 +66,10 @@ class OpenFgaAuthorizationService(
     private val tracer: Tracer,
     propagator: TextMapPropagator,
 ) : AuthorizationService {
-    private val clientConfig = ClientConfiguration().apiUrl(openFgaConfig.apiUrl)
+    private val clientConfig = ClientConfiguration()
+        .apiUrl(openFgaConfig.apiUrl)
+        .connectTimeout(OPENFGA_CONNECT_TIMEOUT.toJavaDuration())
+        .readTimeout(OPENFGA_CALL_TIMEOUT.toJavaDuration())
 
     // Every request carries the trace context, so OpenFGA's own spans can join the caller's trace.
     private val client =

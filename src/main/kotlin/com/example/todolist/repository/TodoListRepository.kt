@@ -43,16 +43,21 @@ class TodoListRepository {
                 .awaitSingle()
                 .get(0, Int::class.java)
             val totalPages = PaginationUtil.calculateTotalPages(totalRows, pageSize)
-            val offset = PaginationUtil.calculateOffset(page, pageSize)
 
-            val data = ctx.selectFrom(TODO_LIST)
-                .where(conditions)
-                .orderBy(TODO_LIST.CREATED_AT.asc())
-                .limit(pageSize)
-                .offset(offset)
-                .asFlow()
-                .map(TodoListMapper::toDomain)
-                .toList()
+            // A page past the last has no rows: skip the query.
+            val data = if (page > totalPages) {
+                emptyList()
+            } else {
+                ctx.selectFrom(TODO_LIST)
+                    .where(conditions)
+                    // The id breaks ties: rows created in one transaction share a created_at.
+                    .orderBy(TODO_LIST.CREATED_AT.asc(), TODO_LIST.ID.asc())
+                    .limit(pageSize)
+                    .offset(PaginationUtil.calculateOffset(page, pageSize))
+                    .asFlow()
+                    .map(TodoListMapper::toDomain)
+                    .toList()
+            }
 
             Page(
                 data = data,

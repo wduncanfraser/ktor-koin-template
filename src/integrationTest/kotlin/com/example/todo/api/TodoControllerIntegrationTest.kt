@@ -36,6 +36,27 @@ class TodoControllerIntegrationTest : IntegrationTestBase({
             body.data shouldHaveSize 0
         }
 
+        test("a page past the last is empty, however large") {
+            val client = createAuthenticatedTestClient()
+            val list = client.post(todoListsUrl()) {
+                contentType(ContentType.Application.Json)
+                setBody(CreateTodoListRequestContract(name = "List"))
+            }.body<TodoListResponseContract>()
+            client.post(todoUrl(list.id)) {
+                contentType(ContentType.Application.Json)
+                setBody(CreateTodoRequestContract(name = "Only"))
+            }
+
+            val response = client.get(TODOS_URL) { parameter("page", "${Int.MAX_VALUE}") }
+
+            response.status shouldBe HttpStatusCode.OK
+            assertSoftly(response.body<ListTodosResponseContract>()) {
+                data shouldHaveSize 0
+                pagination.totalRows shouldBe 1
+                pagination.totalPages shouldBe 1
+            }
+        }
+
         test("returns todos across multiple lists") {
             val client = createAuthenticatedTestClient()
 

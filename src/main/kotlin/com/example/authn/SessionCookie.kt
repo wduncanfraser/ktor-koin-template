@@ -39,6 +39,9 @@ private val SessionId = AttributeKey<String>("UserSessionId")
 /** Marks the call as a sign-in, so [UserSessionTracker] stores its session under a new id. */
 private val SignIn = AttributeKey<Unit>("SignIn")
 
+/** A session [saveRefreshedSession] already wrote, which [UserSessionTracker] then doesn't write again. */
+private val Saved = AttributeKey<UserSession>("SavedUserSession")
+
 /**
  * Sets [session] as the browser's new session after a sign-in. It always gets a new id: reusing the id of the session
  * the browser already had would let someone who planted their own session cookie in it take over the account that
@@ -46,6 +49,18 @@ private val SignIn = AttributeKey<Unit>("SignIn")
  */
 fun ApplicationCall.startSession(session: UserSession) {
     attributes.put(SignIn, Unit)
+    sessions.set(session)
+}
+
+/**
+ * Saves [session], a refresh of the session this call loaded, to [storage] now, and sends its cookie with the
+ * response. Ktor would write it only as the response is sent, after the handler ran, where a failed write can't
+ * become a Problem. Written here, a Redis failure fails the request before the handler runs.
+ */
+suspend fun ApplicationCall.saveRefreshedSession(storage: SessionStorage, session: UserSession) {
+    val id = checkNotNull(attributes.getOrNull(SessionId)) { "No session was loaded for this call" }
+    storage.write(id, defaultSessionSerializer<UserSession>().serialize(session))
+    attributes.put(Saved, session)
     sessions.set(session)
 }
 
@@ -76,7 +91,9 @@ private class UserSessionTracker(
         } else {
             generateSessionId().also { call.attributes.put(SessionId, it) }
         }
-        storage.write(id, serializer.serialize(value))
+        if (call.attributes.getOrNull(Saved) != value) {
+            storage.write(id, serializer.serialize(value))
+        }
         return id
     }
 

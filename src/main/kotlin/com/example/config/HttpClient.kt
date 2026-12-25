@@ -3,6 +3,7 @@ package com.example.config
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.apache5.Apache5
+import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.serialization.kotlinx.json.json
 import io.opentelemetry.api.OpenTelemetry
@@ -13,6 +14,10 @@ import io.opentelemetry.context.propagation.ContextPropagators
 import io.opentelemetry.instrumentation.ktor.v3_0.KtorClientTelemetry
 import kotlinx.serialization.json.Json
 import org.koin.dsl.module
+import kotlin.time.Duration.Companion.seconds
+
+private val REQUEST_TIMEOUT = 10.seconds
+private val CONNECT_TIMEOUT = 5.seconds
 
 val httpClientModule = module {
     single<HttpClient> { outboundHttpClient(Apache5.create(), get()) }
@@ -27,6 +32,11 @@ internal fun outboundHttpClient(engine: HttpClientEngine, openTelemetry: OpenTel
     }
     install(ContentNegotiation) {
         json(Json { ignoreUnknownKeys = true })
+    }
+    // A sign-in or session refresh waits at most this long for Discord.
+    install(HttpTimeout) {
+        requestTimeoutMillis = REQUEST_TIMEOUT.inWholeMilliseconds
+        connectTimeoutMillis = CONNECT_TIMEOUT.inWholeMilliseconds
     }
 }
 
