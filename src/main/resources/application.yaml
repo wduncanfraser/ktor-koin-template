@@ -36,7 +36,7 @@ redis:
   password: ${REDIS_PASSWORD:valkey}
 jobs:
   # How many background jobs this replica runs at once; 0 runs none (another replica must).
-  workers: ${JOBS_WORKERS:2}
+  workers: ${JOBS_WORKERS:8}
   # How long a dead or orphaned job is kept before it's purged.
   retention: ${JOBS_RETENTION:336h}
   # How long an idle worker waits before looking for due jobs again.
