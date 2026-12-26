@@ -16,6 +16,8 @@ CI checks every PR, merges go through a queue, and Dependabot keeps dependencies
 - Docker builds of the service and migrations images, each with a Trivy scan;
 - `dependency-submission`, on pushes to `main`, which sends the resolved Gradle dependency graph to GitHub, so Dependabot alerts cover transitive dependencies.
 
+The Trivy scans report their findings to code scanning (the Security tab) rather than failing the build. Uploading the report is best effort: a private repository needs GitHub Code Security to receive it, and without it the findings aren't reported.
+
 `required-pr-checks` gathers the results into one status, for branch protection and the merge queue.
 
 ## Merge queue

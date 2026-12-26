@@ -71,10 +71,21 @@ jobs:
         ref: ${{ github.event.pull_request.head.sha }}
         persist-credentials: false
 
-    - name: Take the regenerated lockfile
-      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       with:
         name: gradle-lockfile
+        path: ${{ runner.temp }}/lockfile
+
+    # The artifact comes from the job that ran the build, so it's checked: exactly one regular file,
+    # gradle.lockfile, and only that file is copied in.
+    - name: Take the regenerated lockfile
+      run: |
+        found=$(find "$RUNNER_TEMP/lockfile" -mindepth 1 -printf '%y %P\n')
+        if [ "$found" != "f gradle.lockfile" ]; then
+          echo "::error::The lockfile artifact should hold only gradle.lockfile, but holds: $found"
+          exit 1
+        fi
+        cp "$RUNNER_TEMP/lockfile/gradle.lockfile" gradle.lockfile
 
     - name: Sync pinned image tags
       run: scripts/check-image-pins.sh --fix

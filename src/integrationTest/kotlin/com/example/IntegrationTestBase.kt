@@ -92,7 +92,7 @@ abstract class IntegrationTestBase(body: IntegrationTestBase.() -> Unit = {}) : 
     override suspend fun beforeEach(testCase: TestCase) {
         super.beforeEach(testCase)
         DriverManager.getConnection(postgres.jdbcUrl, postgres.username, postgres.password).use { conn ->
-            conn.createStatement().execute("TRUNCATE TABLE ${DATABASE_TABLES.joinToString(", ")}")
+            conn.createStatement().execute(TRUNCATE_ALL_TABLES)
         }
     }
 
@@ -181,7 +181,13 @@ abstract class IntegrationTestBase(body: IntegrationTestBase.() -> Unit = {}) : 
     private var fgaClient: OpenFgaClient? = null
 
     companion object {
-        private val DATABASE_TABLES = listOf("todo", "todo_list", "job", "idempotency_key")
+        // Every table but dbmate's, so a new table needs no change here.
+        private const val TRUNCATE_ALL_TABLES = """
+            DO $$ BEGIN EXECUTE (
+                SELECT 'TRUNCATE TABLE ' || string_agg(format('%I', tablename), ', ')
+                FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'schema_migrations'
+            ); END $$
+        """
         private const val REDIS_PORT = 6379
         private const val MAX_JOBS_PER_RUN = 100
         private const val OPENFGA_PORT = 8080
