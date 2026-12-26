@@ -99,7 +99,7 @@ dbmate new <name>  # Create a new migration file
 dbmate up          # Apply pending migrations
 ```
 
-`db/Dockerfile` is the migrations image (dbmate + baked-in migrations, non-root, no schema dump), used by compose (with dev overrides), CI and the integration tests. Its `FROM` is the only dbmate pin.
+`db/Dockerfile` is the migrations image (dbmate's static binary + baked-in migrations on distroless nonroot, no schema dump), used by CI and the integration tests. Its `dev` target is the upstream dbmate image, which has `pg_dump`: compose and CI's schema check use it with `db/` mounted. The `dev` stage's `FROM` is the only dbmate pin.
 
 ### Container image
 
