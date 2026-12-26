@@ -8,6 +8,8 @@ ktor:
     shutdownGracePeriod: ${KTOR_SHUTDOWN_GRACE_PERIOD:5000}
     shutdownTimeout: ${KTOR_SHUTDOWN_TIMEOUT:15000}
 server:
+  # Serves /health/live, /health/ready, /metrics and /cohort/logging, apart from the API. Never route it through an ingress.
+  managementPort: ${SERVER_MANAGEMENT_PORT:9090}
   # The largest API request body, in bytes; a larger one is a 413.
   maxBodyBytes: ${SERVER_MAX_BODY_BYTES:1048576}
 cors:

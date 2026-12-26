@@ -78,7 +78,8 @@ fun Application.integrationTestModule(
         )
     }
     configureTracing()
-    configureMonitoring()
+    // Any free port: IntegrationTestBase.createManagementClient finds it.
+    configureMonitoring(managementPort = 0)
     configureSecurity(authConfig)
 
     install(StatusPages) {

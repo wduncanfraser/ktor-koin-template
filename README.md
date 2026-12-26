@@ -72,7 +72,8 @@ Settings come from environment variables (read by `src/main/resources/applicatio
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `SERVER_PORT` | `8080` | Listen port |
+| `SERVER_PORT` | `8080` | Listen port for the API, sign-in and logout |
+| `SERVER_MANAGEMENT_PORT` | `9090` | Listen port for `/health/live`, `/health/ready`, `/metrics` and `/cohort/logging`; don't expose it publicly |
 | `SERVER_MAX_BODY_BYTES` | `1048576` (1 MiB) | Largest API request body; a larger one is a 413 |
 | `LOG_LEVEL` | `INFO` | Minimum log level |
 | `KTOR_SHUTDOWN_GRACE_PERIOD` / `KTOR_SHUTDOWN_TIMEOUT` | `5000` / `15000` | Shutdown grace period and hard timeout, in ms |
