@@ -30,6 +30,15 @@ OTEL_EXPORTER_OTLP_PROTOCOL=grpc \
 
 Point `OTEL_EXPORTER_OTLP_ENDPOINT` at any OTLP receiver. For a quick local view, run an all-in-one backend such as `docker run --rm -p 16686:16686 -p 4317:4317 jaegertracing/all-in-one` (Jaeger's UI is on `:16686`). The other `OTEL_*` settings (sampler, resource attributes, headers) are the SDK's standard ones.
 
+**Sampling.** By default every request is traced (`parentbased_always_on`): its spans are recorded and, with export on, sent. Under heavy traffic that costs CPU in the service and storage in the backend. The usual setting in production is to keep a share of traces, chosen by trace id:
+
+```bash
+OTEL_TRACES_SAMPLER=parentbased_traceidratio
+OTEL_TRACES_SAMPLER_ARG=0.1   # keep 10% of new traces
+```
+
+A request that arrives with a `traceparent` follows the caller's choice, so each trace is kept or dropped whole. A request that isn't sampled still has a trace id in its logs and passes it on to OpenFGA; only its spans aren't recorded.
+
 The OpenTelemetry instrumentation libraries used here (`opentelemetry-ktor-3.0`, `-r2dbc-1.0`, `-lettuce-5.1`, `-logback-mdc-1.0`) are published only as `-alpha`. That's OpenTelemetry's naming for library instrumentation not yet declared stable, not a warning in itself. The core SDK and exporter are stable releases.
 
 ### Netty workaround (`disable.sfg`)
