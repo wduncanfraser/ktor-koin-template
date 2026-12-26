@@ -8,8 +8,8 @@ Migrations are SQL files in `db/migrations/`, with timestamped names, run by [db
 
 To change the schema:
 
-1. Create a migration: `dbmate new <name>`.
-2. Write it, then apply it: `dbmate up`. This also rewrites `db/schema.sql`.
+1. Create a migration: a file `db/migrations/<YYYYMMDDHHMMSS>_<name>.sql` with a `-- migrate:up` section and a `-- migrate:down` section. `dbmate new <name>` writes one, if you have dbmate installed.
+2. Write it, then apply it to the compose database: `docker compose up db dbmate`. This also rewrites `db/schema.sql`.
 3. With the migrated database at `localhost:5432`, run `./gradlew jooqCodegen`. It regenerates jOOQ's table and record classes into `src/generated/` from the live schema; never edit them.
 
 In an environment, migrations run from a versioned image before the new service version starts; see [Deployment](deployment.md#migrations-image).

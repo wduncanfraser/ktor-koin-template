@@ -13,11 +13,16 @@ plugins {
     idea
 }
 
-group = "com.example"
+// The root package. The build's other package names derive from it; rename the source directories and
+// application.yaml's `modules` with it (docs/customizing.md).
+val basePackage = "com.example"
+val generatedPackage = "$basePackage.generated"
+
+group = basePackage
 version = "0.1.0"
 
 application {
-    mainClass = "com.example.ApplicationKt"
+    mainClass = "$basePackage.ApplicationKt"
     // Workaround for KTOR-6802 (see also opentelemetry-java-instrumentation#16430 / #11101): Ktor's
     // SuspendFunctionGun pipeline optimization leaks the coroutine ThreadLocal on the Netty engine,
     // so KtorServerTelemetry drops SERVER spans and grafts independent requests onto one trace.
@@ -184,7 +189,7 @@ detekt {
 val detektWithTypeResolution = listOf("detektMain", "detektTest", "detektIntegrationTest")
 
 tasks.withType<Detekt>().configureEach {
-    exclude("com/example/generated/**")
+    exclude("${generatedPackage.replace('.', '/')}/**")
 }
 
 tasks.named("check") {
@@ -201,7 +206,7 @@ kover {
         filters {
             excludes {
                 // Exclude code-generated packages (Fabrikt API + jOOQ DB)
-                packages("com.example.generated")
+                packages(generatedPackage)
             }
         }
         total {
@@ -233,7 +238,7 @@ tasks {
     val deleteGeneratedApi = register<Delete>("deleteGeneratedApi") {
         group = "Fabrikt"
         description = "Delete generated API models and controllers"
-        delete("$generationDir/kotlin/com/example/generated/api")
+        delete("$generationDir/kotlin/${generatedPackage.replace('.', '/')}/api")
     }
 
     val generateApi = register<JavaExec>("generateApi") {
@@ -248,7 +253,7 @@ tasks {
             "--output-directory", generationDir,
             "--resources-path", "resources",
             "--src-path", "kotlin",
-            "--base-package", "com.example.generated.api",
+            "--base-package", "$generatedPackage.api",
             "--api-file", apiFile,
             "--targets", "http_models",
             "--targets", "controllers",
@@ -291,7 +296,7 @@ jooq {
                 }
             }
             target {
-                packageName = "com.example.generated.db"
+                packageName = "$generatedPackage.db"
                 directory = "$generationDir/kotlin"
             }
         }

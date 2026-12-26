@@ -45,6 +45,7 @@ docs/                    topic documentation (below)
    set -a; . ./.env; set +a
    ./gradlew run
    ```
+5. Open `http://localhost:8080/login` to sign in. Afterwards the browser goes to the frontend: `http://localhost:5173`, svelte-template's development server (`http://localhost:80/`, its container, when compose runs the service). Run svelte-template too; without it that page doesn't load, though the session cookie is already set.
 
 Or run everything, the service included, with `docker compose up`. Compose won't start the service without `.env`.
 
@@ -139,5 +140,6 @@ Every error is an RFC 9457 Problem Details body (`application/problem+json`). It
 | [Deployment](docs/deployment.md) | The service and migrations images, health probes |
 | [Testing](docs/testing.md) | Unit, integration and load tests |
 | [Continuous integration](docs/ci.md) | The CI jobs, the merge queue, Dependabot and image pins |
+| [Customizing](docs/customizing.md) | Renaming the template, replacing the example API, adding a feature module |
 
 It's one of a set of templates built on the same foundations; see [templates](https://github.com/wduncanfraser/templates).
