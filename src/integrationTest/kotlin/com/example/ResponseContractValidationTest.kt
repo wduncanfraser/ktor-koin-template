@@ -75,6 +75,14 @@ class ResponseContractValidationTest : IntegrationTestBase({
         violationKeys(path, body.toString(), headers = emptyMap()) shouldContain "validation.response.header.missing"
     }
 
+    test("an ETag that isn't the version in double quotes breaks it") {
+        val (path, body) = createdList()
+        listOf("1", "W/\"1\"", "\"\"", "\"0\"", "\"abc\"").forEach { etag ->
+            violationKeys(path, body.toString(), headers = mapOf(HttpHeaders.ETag to etag)) shouldContain
+                "validation.response.header.schema.pattern"
+        }
+    }
+
     test("an error response that isn't a Problem breaks it") {
         val (path, _) = createdList()
         val notFound = HttpStatusCode.NotFound
