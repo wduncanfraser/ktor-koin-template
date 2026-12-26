@@ -1,18 +1,22 @@
 package com.example.config
 
-import com.sksamuel.cohort.Cohort
 import com.example.core.authorization.OpenFgaAuthorizationService
 import com.sksamuel.cohort.HealthCheckRegistry
+import com.sksamuel.cohort.endpoints.cohort
 import com.sksamuel.cohort.logback.LogbackManager
 import com.sksamuel.cohort.micrometer.CohortMetrics
 import com.sksamuel.cohort.threads.ThreadDeadlockHealthCheck
 import io.ktor.http.*
 import io.ktor.server.application.*
+import io.ktor.server.config.property
+import io.ktor.server.engine.*
 import io.ktor.server.metrics.micrometer.*
+import io.ktor.server.netty.*
 import io.ktor.server.plugins.callid.*
 import io.ktor.server.plugins.calllogging.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
+import io.ktor.util.*
 import io.lettuce.core.api.StatefulRedisConnection
 import io.micrometer.prometheusmetrics.PrometheusConfig
 import io.micrometer.prometheusmetrics.PrometheusMeterRegistry
@@ -33,7 +37,16 @@ val monitoringModule = module {
     single<PrometheusMeterRegistry> { PrometheusMeterRegistry(PrometheusConfig.DEFAULT) }
 }
 
-fun Application.configureMonitoring() {
+/** The management server, started by [configureMonitoring]. */
+val ManagementServerKey = AttributeKey<EmbeddedServer<*, *>>("ManagementServer")
+
+/**
+ * Installs request ids, call logging and request metrics, and starts the management server on [managementPort]
+ * (`server.managementPort`): `/health/live`, `/health/ready`, `/metrics` and Cohort's `/cohort/logging`. It's a
+ * server of its own, apart from the API's port, so exposing the API never exposes them, and it has none of the API's
+ * plugins: probes and scrapes aren't traced, logged or counted as requests. It stops when the application does.
+ */
+fun Application.configureMonitoring(managementPort: Int = property<Int>("server.managementPort")) {
     val prometheusRegistry by inject<PrometheusMeterRegistry>()
     val pool by inject<ConnectionPool>()
     val dsl by inject<DSLContext>()
@@ -68,13 +81,6 @@ fun Application.configureMonitoring() {
         register(OpenFgaHealthCheck(openFga))
     }
 
-    install(Cohort) {
-        logManager = LogbackManager
-
-        healthcheck("/health/live", liveChecks)
-        healthcheck("/health/ready", readyChecks)
-    }
-
     install(MicrometerMetrics) {
         registry = prometheusRegistry
     }
@@ -85,9 +91,20 @@ fun Application.configureMonitoring() {
     // Bind R2DBC connection pool gauges to Prometheus
     pool.bindTo(prometheusRegistry)
 
-    routing {
-        get("/metrics") {
-            call.respond(prometheusRegistry.scrape())
+    val management = embeddedServer(Netty, configure = { connector { port = managementPort } }) {
+        routing {
+            cohort {
+                logManager = LogbackManager
+                healthcheck("/health/live", liveChecks)
+                healthcheck("/health/ready", readyChecks)
+            }
+            get("/metrics") {
+                call.respond(prometheusRegistry.scrape())
+            }
         }
     }
+    management.start(wait = false)
+    attributes.put(ManagementServerKey, management)
+    // On SIGTERM, its own shutdown hook stops it alongside the API's.
+    monitor.subscribe(ApplicationStopped) { management.stop() }
 }

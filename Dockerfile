@@ -37,4 +37,5 @@ ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError -XX:+
 # coroutine ThreadLocal on Netty, breaking OpenTelemetry server-span tracing). Mirrors the app JVM
 # arg in build.gradle.kts. Remove once KTOR-6802 is fixed upstream.
 ENTRYPOINT ["java", "--enable-native-access=ALL-UNNAMED", "-Dio.ktor.internal.disable.sfg=true", "-jar","/app/ktor-koin-template.jar"]
-EXPOSE 8080
+# 8080 serves the API; 9090 is the management port (health probes, metrics, log levels), never routed by an ingress.
+EXPOSE 8080 9090

@@ -45,11 +45,20 @@ CI and the integration tests use this image. Compose and CI's schema check use t
   ```
 - **Grace period.** Kubernetes kills the pod after `terminationGracePeriodSeconds` (default 30). Keep it longer than the `preStop` delay plus the shutdown timeout. The defaults fit: 5 + 15 seconds.
 
+## Ports
+
+The service listens on two ports:
+
+- **`SERVER_PORT` (8080)** serves the API, sign-in and logout. Route this one through the ingress.
+- **`SERVER_MANAGEMENT_PORT` (9090)** serves `/health/live`, `/health/ready`, `/metrics` and `/cohort/logging`, without authentication. Never route it through an ingress: kubelet probes and Prometheus reach the pod's ports directly. A NetworkPolicy can limit it further, for example to the monitoring namespace.
+
+The API port answers 404 on the management paths, so exposing it never exposes them. On shutdown, both ports stop together.
+
 ## Health probes
 
-- **Which endpoint.** On Kubernetes, point the `livenessProbe` at `/health/live`, and the `readinessProbe` (and a `startupProbe`, if you use one) at `/health/ready`.
+- **Which endpoint.** On Kubernetes, point the `livenessProbe` at `/health/live`, and the `readinessProbe` (and a `startupProbe`, if you use one) at `/health/ready`, both on the management port.
 - **Why.** Liveness checks only the process. A Postgres, Redis or OpenFGA outage then takes replicas out of the load balancer instead of restarting them, which wouldn't bring the dependency back.
-- **Not public.** Probes reach the pod directly, so keep `/health/live` and `/health/ready` off the public ingress, like [`/metrics`](#metrics). A failing check's entry in `/health/ready`'s body includes its error with a stack trace, which names hosts and the database.
+- **Not public.** A failing check's entry in `/health/ready`'s body includes its error with a stack trace, which names hosts and the database. That's one reason the management port stays inside the cluster.
 - **Bounded waits.** Requests fail fast while Postgres is down, instead of queueing: a wait for a pool connection is bounded by `DATABASE_ACQUIRETIMEOUT`, and each statement by `DATABASE_STATEMENTTIMEOUT` ([Configuration](../README.md#configuration)).
 - **Other dependencies.** A Valkey command waits at most 2 seconds, and fails at once while the connection is down. A call to OpenFGA or Discord waits at most 10 seconds. OpenFGA calls aren't retried: a failed call fails the request, and a job retries through the queue. Connecting to any of them waits at most 5 seconds.
 - **Long statements.** A statement that's long by design, such as a backfill run as a job, raises its own limit inside its transaction (`SET LOCAL statement_timeout = '10min'`) instead of loosening the default for every request.
@@ -58,6 +67,6 @@ What the endpoints check is in [Observability](observability.md#health).
 
 ## Metrics
 
-`/metrics` is served on the API's port, without authentication. Don't route it through the public ingress: let Prometheus scrape the pod directly. Then only what runs inside the cluster can read the service's metrics.
+`/metrics` is served on the management port, without authentication. Point Prometheus at that port on the pod. Then only what runs inside the cluster can read the service's metrics.
 
-The same goes for `/cohort/logging`, also unauthenticated on the API's port. `GET` lists the loggers and their levels, and `PUT /cohort/logging/{name}/{level}` changes one while the service runs. Keep it off the public ingress too: anyone who can reach it can turn logging off, or turn on logging verbose enough to record tokens.
+`/cohort/logging` is on the management port too. `GET` lists the loggers and their levels, and `PUT /cohort/logging/{name}/{level}` changes one while the service runs. Anyone who can reach it can turn logging off, or turn on logging verbose enough to record tokens: another reason the management port stays inside the cluster.

@@ -5,7 +5,7 @@ The service writes logs, produces traces and metrics, and serves health endpoint
 ## Logs
 
 - **Format.** JSON on stdout, one object per line (logstash-logback-encoder, configured in `logback.xml`).
-- **Levels.** `logback.xml` sets them at startup. `PUT /cohort/logging/{name}/{level}` changes a logger's level while the service runs, and `GET /cohort/logging` lists them; keep both off the public ingress ([Deployment](deployment.md#metrics)).
+- **Levels.** `logback.xml` sets them at startup. `PUT /cohort/logging/{name}/{level}` changes a logger's level while the service runs, and `GET /cohort/logging` lists them. Both are on the management port ([Deployment](deployment.md#ports)).
 - **Correlation.** Lines written during a request carry its `request_id` and the active `trace_id` and `span_id`, so a trace leads straight to its logs and back. The request id is the client's `X-Request-Id` if it's well-formed, and a generated one otherwise ([API at a glance](../README.md#api-at-a-glance)).
 
 ## Tracing
@@ -49,9 +49,11 @@ On the Netty engine, a Ktor pipeline optimization (`SuspendFunctionGun`) leaks a
 
 ## Metrics
 
-Metrics use Micrometer and are served in Prometheus format at `/metrics`, on the API's port and without authentication: keep it off the public ingress ([Deployment](deployment.md#metrics)). They include HTTP server metrics, JVM metrics (memory, garbage collection, threads), the R2DBC pool's gauges, the health check results, and the [job metrics](background-jobs.md#monitoring).
+Metrics use Micrometer and are served in Prometheus format at `/metrics`, on the management port (`SERVER_MANAGEMENT_PORT`, 9090) and without authentication, never on the API's port ([Deployment](deployment.md#ports)). They include HTTP server metrics, JVM metrics (memory, garbage collection, threads), the R2DBC pool's gauges, the health check results, and the [job metrics](background-jobs.md#monitoring).
 
 ## Health
+
+Both endpoints are on the management port, like `/metrics`. Probes and scrapes aren't traced or counted as HTTP requests.
 
 - **`/health/live`** checks only the process: that no threads are deadlocked. It checks no dependency, so a dependency outage never gets the service restarted.
 - **`/health/ready`** checks that Postgres answers a query, Redis answers a PING, and OpenFGA returns the store's model.
