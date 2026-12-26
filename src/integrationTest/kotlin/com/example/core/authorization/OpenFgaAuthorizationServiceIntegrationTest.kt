@@ -61,6 +61,56 @@ class OpenFgaAuthorizationServiceIntegrationTest : IntegrationTestBase({
         result.getError().shouldBeInstanceOf<AuthorizationError.WriteFailed>()
     }
 
+    context("deleteTuples") {
+        /** A list owned by one user and viewed by another, with one todo linked to it. */
+        class Shared(val list: AuthorizationResource.TodoList, val todo: AuthorizationResource.Todo) {
+            val owner = "owner-${UUID.randomUUID()}"
+            val viewer = "viewer-${UUID.randomUUID()}"
+            val viewerTuple = AuthorizationTuple.UserRelation(viewer, "viewer", list)
+            val link = AuthorizationTuple.ResourceRelation(todo, "parent_list", list)
+        }
+
+        suspend fun shared(authorizationService: AuthorizationService): Shared {
+            val listId = UUID.randomUUID()
+            val shared = Shared(
+                AuthorizationResource.TodoList(listId),
+                AuthorizationResource.Todo(id = UUID.randomUUID(), todoListId = listId),
+            )
+            authorizationService.writeTuples(
+                listOf(
+                    AuthorizationTuple.UserRelation(shared.owner, "owner", shared.list),
+                    shared.viewerTuple,
+                    shared.link,
+                ),
+            ).isOk shouldBe true
+            return shared
+        }
+
+        test("deletes exactly the tuples given") {
+            val authorizationService = application.get<AuthorizationService>()
+            val shared = shared(authorizationService)
+
+            authorizationService.deleteTuples(listOf(shared.viewerTuple, shared.link)).isOk shouldBe true
+
+            authorizationService.check(shared.viewer, Permission.Common.CAN_READ, shared.list).getError()
+                .shouldBeInstanceOf<AuthorizationError.NotFound>()
+            authorizationService.check(shared.owner, Permission.Common.CAN_DELETE, shared.list).isOk shouldBe true
+            // The owner reads the todo only through its parent_list link.
+            authorizationService.check(shared.owner, Permission.Common.CAN_READ, shared.todo).getError()
+                .shouldBeInstanceOf<AuthorizationError.NotFound>()
+        }
+
+        test("deletes all or nothing: a tuple that doesn't exist fails the whole write") {
+            val authorizationService = application.get<AuthorizationService>()
+            val shared = shared(authorizationService)
+            val missing = AuthorizationTuple.UserRelation("editor-${UUID.randomUUID()}", "editor", shared.list)
+
+            authorizationService.deleteTuples(listOf(shared.viewerTuple, missing)).getError()
+                .shouldBeInstanceOf<AuthorizationError.WriteFailed>()
+            authorizationService.check(shared.viewer, Permission.Common.CAN_READ, shared.list).isOk shouldBe true
+        }
+    }
+
     test("deleteAllTuplesFor reports a failed delete chunk and leaves the direct relations in place") {
         // A dedicated OpenFGA that accepts only one tuple per Write, so the service's two-tuple
         // delete chunk for the list's parent links is rejected. That is the kind of failure the
