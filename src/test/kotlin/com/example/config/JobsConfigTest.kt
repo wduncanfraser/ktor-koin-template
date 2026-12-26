@@ -14,9 +14,9 @@ class JobsConfigTest : FunSpec({
     fun config(workers: Int = 2, retention: String = "336h", pollInterval: String = "1s") =
         JobsConfig(workers = workers, retention = retention, pollInterval = pollInterval)
 
-    test("by default two workers run, dead jobs are kept 14 days, and idle workers poll every second") {
+    test("by default eight workers run, dead jobs are kept 14 days, and idle workers poll every second") {
         val config = applicationYaml().property("jobs").getAs<JobsConfig>()
-        config.workers shouldBe 2
+        config.workers shouldBe 8
         config.retentionDuration shouldBe 14.days
         config.pollIntervalDuration shouldBe 1.seconds
     }
