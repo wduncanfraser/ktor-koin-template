@@ -11,7 +11,7 @@ CI checks every PR, merges go through a queue, and Dependabot keeps dependencies
 - detekt, with type resolution;
 - unit and integration tests, with Kover coverage and test results uploaded to Codecov (`codecov.yml`; needs a `CODECOV_TOKEN` secret);
 - API codegen drift: re-bundle the contracts, run `generateApi`, then `git diff`;
-- DB codegen drift: run the migrations image (which rewrites the schema dump) and `jooqCodegen`, then `git diff`;
+- DB codegen drift: run the migrations image's `dev` target (which rewrites the schema dump) and `jooqCodegen`, then `git diff`;
 - image pin drift: `scripts/check-image-pins.sh`;
 - Docker builds of the service and migrations images, each with a Trivy scan;
 - `dependency-submission`, on pushes to `main`, which sends the resolved Gradle dependency graph to GitHub, so Dependabot alerts cover transitive dependencies.

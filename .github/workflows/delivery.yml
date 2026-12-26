@@ -210,12 +210,13 @@ jobs:
         env:
           PGPASSWORD: admin
 
-      # Runs the migrations image (db/Dockerfile) with the working tree's db/ mounted, re-enabling
-      # the schema dump so a migration committed without its db/schema.sql shows up as a diff.
+      # Runs the migrations image's dev target (db/Dockerfile: the upstream dbmate image, with the
+      # pg_dump the shipped image lacks) with the working tree's db/ mounted, re-enabling the schema
+      # dump so a migration committed without its db/schema.sql shows up as a diff.
       - name: Run database migrations
         run: |
-          docker build -t migrations db
-          docker run --rm --network host --user 0 \
+          docker build --target dev -t migrations db
+          docker run --rm --network host \
             -v "$PWD/db":/db \
             -e DATABASE_URL="postgres://postgres:admin@localhost:5432/todo?sslmode=disable" \
             -e DBMATE_NO_DUMP_SCHEMA=false \
