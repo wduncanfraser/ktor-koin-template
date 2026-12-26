@@ -27,8 +27,6 @@ import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import io.ktor.server.sessions.*
 import io.lettuce.core.api.StatefulRedisConnection
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import org.koin.ktor.ext.inject
 
@@ -163,9 +161,6 @@ private fun ApplicationCall.oauthCallbackFailed(
 /**
  * Refreshes [session] with the provider, using [refreshToken], and stores the result.
  * Returns the session to use, or null for a 401.
- *
- * Once started it finishes even if the call is cancelled (a shutdown timing out): the provider may already have
- * replaced the refresh token, and the stored session must then get the new one.
  */
 private suspend fun ApplicationCall.refresh(
     session: UserSession,
@@ -173,37 +168,35 @@ private suspend fun ApplicationCall.refresh(
     provider: DiscordOAuthProvider,
     storage: RedisSessionStorage,
     oAuth: OAuthConfig,
-): UserSession? = withContext(NonCancellable) {
-    try {
-        val newSession = provider.refreshSession(
-            session,
-            oAuth.clientId,
-            oAuth.clientSecret,
-        )
-        if (saveRefreshedSession(storage, refreshToken, newSession)) {
-            newSession
-        } else {
-            // The stored session changed during the refresh: a logout deleted it, so the 401
-            // stands, or another request refreshed it first, so use that one.
-            sessionRefreshedElsewhere(storage, session) ?: run {
-                logger.info { "Session of userId=${session.userId} ended during its refresh" }
-                null
-            }
-        }
-    } catch (e: OAuthProviderUnavailableException) {
-        // The session hasn't expired, so keep it; a later request refreshes it.
-        logger.warn(e) { "Token refresh unavailable for userId=${session.userId}, session kept" }
-        session
-    } catch (e: OAuthProcessingException) {
-        // Another request may have refreshed the session first, and a provider that rotates
-        // refresh tokens refuses the used one: then use that request's session. A refusal that
-        // comes before it has stored the session is still a 401.
+): UserSession? = try {
+    val newSession = provider.refreshSession(
+        session,
+        oAuth.clientId,
+        oAuth.clientSecret,
+    )
+    if (saveRefreshedSession(storage, refreshToken, newSession)) {
+        newSession
+    } else {
+        // The stored session changed during the refresh: a logout deleted it, so the 401
+        // stands, or another request refreshed it first, so use that one.
         sessionRefreshedElsewhere(storage, session) ?: run {
-            logger.warn(e) {
-                "Token refresh refused for userId=${session.userId}, re-authentication required"
-            }
+            logger.info { "Session of userId=${session.userId} ended during its refresh" }
             null
         }
+    }
+} catch (e: OAuthProviderUnavailableException) {
+    // The session hasn't expired, so keep it; a later request refreshes it.
+    logger.warn(e) { "Token refresh unavailable for userId=${session.userId}, session kept" }
+    session
+} catch (e: OAuthProcessingException) {
+    // Another request may have refreshed the session first, and a provider that rotates
+    // refresh tokens refuses the used one: then use that request's session. A refusal that
+    // comes before it has stored the session is still a 401.
+    sessionRefreshedElsewhere(storage, session) ?: run {
+        logger.warn(e) {
+            "Token refresh refused for userId=${session.userId}, re-authentication required"
+        }
+        null
     }
 }
 
