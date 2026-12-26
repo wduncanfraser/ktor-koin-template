@@ -19,6 +19,13 @@ Integration tests (`src/integrationTest/`) run the whole service against real Po
 
 ## Load testing
 
-`e2e/` holds a k6 script that runs a fixed create, read, update and delete workload and cleans up after itself. It needs a session cookie; see [`e2e/README.md`](../e2e/README.md).
+`e2e/` holds a k6 script that runs a fixed create, read, update and delete workload and cleans up after itself. It can run each virtual user as its own user, from sessions that `e2e/seed-sessions.sh` writes into Redis, or every virtual user as you, from your own session cookie. See [`e2e/README.md`](../e2e/README.md).
 
-On a local `docker compose up`, OpenFGA, not the service, is the first bottleneck. Scale OpenFGA, or adopt the listing strategy in [Authorization](authorization.md#listing), before scaling the service.
+```bash
+cd e2e
+SESSION_SIGNING_KEY="<hex signing key>" ./seed-sessions.sh 500
+k6 run -e SESSIONS_FILE=sessions.json load-test.ts
+./seed-sessions.sh --clean
+```
+
+On a local `docker compose up`, the service's two CPUs are the first limit: they're fully used while OpenFGA and Postgres still have room. More replicas, or more CPUs for each, raise it. Of the dependencies, OpenFGA uses the most CPU; [Authorization](authorization.md#listing) describes a listing strategy that needs less of it.

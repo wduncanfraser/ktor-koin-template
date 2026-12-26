@@ -6,10 +6,11 @@ A release ships two images: the service, and the migrations that must run before
 
 The `Dockerfile` builds a fat jar on a JRE, run by a non-root user.
 
-- **Heap.** The image sets `JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError"`. The heap is 75% of the container's memory limit, instead of the JVM's default 25%. The rest is left for metaspace, thread stacks and Netty's direct buffers. Under compose's `mem_limit: 512m`, that's a 384 MB heap.
+- **Heap.** The image sets `JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError -XX:+UseParallelGC"`. The heap is 75% of the container's memory limit, instead of the JVM's default 25%. The rest is left for metaspace, thread stacks and Netty's direct buffers. Under compose's `mem_limit: 512m`, that's a 384 MB heap.
+- **Garbage collector.** Parallel. With less than 1792 MB of memory, or fewer than 2 CPUs, the JVM would choose the Serial collector, which collects on one thread. In the load test at compose's limits (2 CPUs, 512 MB), Parallel gave the most requests per second and spent about half as long paused as Serial. G1 avoided full collections, but served about 10% fewer requests per second. With much more memory or more CPUs, G1 may be the better choice.
 - **Out of memory.** On the first `OutOfMemoryError` the JVM exits, so the container restarts instead of running in a broken state (`/health/live` would still answer).
 - **Sizing.** Set the container's memory limit, not `-Xmx`.
-- **Changing a flag.** Set `JAVA_TOOL_OPTIONS` in the deployment, and keep the other flag: the variable replaces the image's value as a whole.
+- **Changing a flag.** Set `JAVA_TOOL_OPTIONS` in the deployment, and keep the other flags: the variable replaces the image's value as a whole.
 - **Startup line.** Because the variable is set, the JVM prints one plain-text line at startup (`Picked up JAVA_TOOL_OPTIONS: ...`) before the JSON logs begin.
 
 ## Migrations image
