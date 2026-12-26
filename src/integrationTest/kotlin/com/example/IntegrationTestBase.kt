@@ -214,7 +214,7 @@ abstract class IntegrationTestBase(body: IntegrationTestBase.() -> Unit = {}) : 
         // Same images as compose.yaml. Dependabot updates compose.yaml but can't see these strings;
         // scripts/check-image-pins.sh fails CI if they differ (and fixes them on Dependabot PRs).
         const val POSTGRES_IMAGE = "postgres:18-alpine"
-        const val VALKEY_IMAGE = "valkey/valkey:8.1-alpine"
+        const val VALKEY_IMAGE = "valkey/valkey:9.2-alpine"
         const val OPENFGA_IMAGE = "openfga/openfga:v1.23.1"
         const val OPENFGA_CLI_IMAGE = "openfga/cli:v0.9.0"
         const val TEST_SESSION_SIGNING_KEY = "0101010101010101010101010101010101010101010101010101010101010101"
