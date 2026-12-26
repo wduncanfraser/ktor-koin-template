@@ -6,6 +6,7 @@ import com.example.config.AuthenticationConfig
 import com.example.config.CorsConfig
 import com.example.config.DatabaseConfig
 import com.example.config.JobsConfig
+import com.example.config.ManagementServerKey
 import com.example.config.OAuthConfig
 import com.example.config.OpenFgaConfig
 import com.example.config.RedisConfig
@@ -20,6 +21,7 @@ import io.kotest.core.spec.Spec
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.core.test.TestCase
 import io.ktor.client.*
+import io.ktor.client.engine.apache5.*
 import io.ktor.client.plugins.*
 import io.ktor.client.plugins.contentnegotiation.*
 import io.ktor.client.plugins.logging.*
@@ -52,9 +54,21 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 
 // Must stay abstract: Kotest discovers concrete Spec subclasses and would run the base class itself.
+/**
+ * A client for [application]'s management server. It listens on a real port, any free one in tests
+ * (`configureMonitoring(managementPort = 0)`), so it isn't reachable through the test application's client.
+ */
+suspend fun managementClient(application: Application): HttpClient {
+    val port = application.attributes[ManagementServerKey].engine.resolvedConnectors().single().port
+    return HttpClient(Apache5) {
+        defaultRequest { url("http://localhost:$port/") }
+    }
+}
+
 @Suppress("AbstractClassCanBeConcreteClass")
 abstract class IntegrationTestBase(body: IntegrationTestBase.() -> Unit = {}) : FunSpec() {
     private lateinit var testApp: TestApplication
+    private val managementClients = mutableListOf<HttpClient>()
 
     val application: Application get() = testApp.application
 
@@ -86,6 +100,7 @@ abstract class IntegrationTestBase(body: IntegrationTestBase.() -> Unit = {}) : 
 
     override suspend fun afterSpec(spec: Spec) {
         super.afterSpec(spec)
+        managementClients.forEach { it.close() }
         if (::testApp.isInitialized) testApp.stop()
     }
 
@@ -107,6 +122,10 @@ abstract class IntegrationTestBase(body: IntegrationTestBase.() -> Unit = {}) : 
             configure()
         }
     }
+
+    /** A client for the management server: health probes, metrics and log levels. Closed after the spec. */
+    suspend fun createManagementClient(): HttpClient =
+        managementClient(testApp.application).also { managementClients += it }
 
     suspend fun createAuthenticatedTestClient(
         session: UserSession = defaultTestSession(),
