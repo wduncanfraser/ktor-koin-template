@@ -18,11 +18,10 @@ An opinionated starting point for async web services in Kotlin and Ktor. The API
 src/main/kotlin/com/example/
   Application.kt         entrypoint
   config/                plugin and Koin wiring: database, Redis, OpenFGA, jobs, security, monitoring, tracing
-  authn/                 sessions (Redis), signed cookies, Discord OAuth, /login /callback /sessions, POST /logout
+  authn/                 sessions (Redis), signed cookies, Discord OAuth (routes wired in config/Security.kt)
   core/                  shared building blocks: API errors and paging, authorization, jobs, idempotency,
                          repository helpers, validation rules
   todolist/  todo/       feature modules: api (controller, mappers), services, domain, repository, validation
-  user/                  the signed-in user's id
 src/generated/           Fabrikt API code and jOOQ classes (generated; never edit)
 src/integrationTest/     integration tests (Docker)
 contracts/               OpenAPI source (multi-file), bundled into src/main/resources/openapi/todo.yaml
@@ -137,8 +136,8 @@ Every error is an RFC 9457 Problem Details body (`application/problem+json`). It
 | [Idempotency keys](docs/idempotency.md) | Safe retries of the creates |
 | [Concurrent updates](docs/concurrency.md) | Versions, `ETag` and `If-Match` |
 | [Observability](docs/observability.md) | Metrics, health, logs and tracing |
-| [Database](docs/database.md) | Migrations and jOOQ code generation |
-| [Deployment](docs/deployment.md) | The service and migrations images, health probes |
+| [Database](docs/database.md) | Migrations, jOOQ code generation, changing the schema safely, pool size |
+| [Deployment](docs/deployment.md) | The service and migrations images, shutdown, ports, health probes, limits and timeouts |
 | [Testing](docs/testing.md) | Unit, integration and load tests |
 | [Continuous integration](docs/ci.md) | The CI jobs, the merge queue, Dependabot and image pins |
 | [Customizing](docs/customizing.md) | Renaming the template, replacing the example API, adding a feature module |
