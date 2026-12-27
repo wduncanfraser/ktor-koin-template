@@ -79,7 +79,7 @@ Settings come from environment variables (read by `src/main/resources/applicatio
 | `KTOR_SHUTDOWN_GRACE_PERIOD` / `KTOR_SHUTDOWN_TIMEOUT` | `5000` / `15000` | Shutdown grace period and hard timeout, in ms |
 | `DATABASE_URL` | `r2dbc:postgresql://localhost:5432/todo` | R2DBC URL, without credentials |
 | `DATABASE_USER` / `DATABASE_PASSWORD` | `todo` / `todo` | Database role and password |
-| `DATABASE_POOLSIZE` | `10` | Pool connections (fixed size) |
+| `DATABASE_POOLSIZE` | `10` | Pool connections (fixed size); see [Pool size](docs/database.md#pool-size) |
 | `DATABASE_ACQUIRETIMEOUT` | `5s` | The longest a request or job waits for a pool connection; past it the call fails (a request gets a 500, and the cause is logged) |
 | `DATABASE_STATEMENTTIMEOUT` | `30s` | Postgres `statement_timeout` on every pooled connection: a statement that runs longer is cancelled, failing the call the same way |
 | `REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD` | `localhost` / `6379` / `valkey` | Valkey, for sessions |
