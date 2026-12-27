@@ -1,6 +1,6 @@
 # Deployment
 
-A release ships two images: the service, and the migrations that must run before it. This doc covers both, and how to point Kubernetes probes at the service.
+A release ships two images: the service, and the migrations that must run before it. This doc covers both, then shutdown, the ports, the Kubernetes probes, the service's limits and timeouts, and the metrics.
 
 ## Service image
 
@@ -58,12 +58,16 @@ The API port answers 404 on the management paths, so exposing it never exposes t
 
 - **Which endpoint.** On Kubernetes, point the `livenessProbe` at `/health/live`, and the `readinessProbe` (and a `startupProbe`, if you use one) at `/health/ready`, both on the management port.
 - **Why.** Liveness checks only the process. A Postgres, Redis or OpenFGA outage then takes replicas out of the load balancer instead of restarting them, which wouldn't bring the dependency back.
+- **Under load.** `/health/ready` checks Postgres through the service's own pool, and each check has 2 seconds. If every connection stays busy for longer than that, the check fails and the replica leaves the load balancer until a connection frees up. Size the pool so that normal peaks don't do this ([Pool size](database.md#pool-size)).
 - **Not public.** A failing check's entry in `/health/ready`'s body includes its error with a stack trace, which names hosts and the database. That's one reason the management port stays inside the cluster.
+
+What the endpoints check is in [Observability](observability.md#health).
+
+## Limits and timeouts
+
 - **Bounded waits.** Requests fail fast while Postgres is down, instead of queueing: a wait for a pool connection is bounded by `DATABASE_ACQUIRETIMEOUT`, and each statement by `DATABASE_STATEMENTTIMEOUT` ([Configuration](../README.md#configuration)).
 - **Other dependencies.** A Valkey command waits at most 2 seconds, and fails at once while the connection is down. A call to OpenFGA or Discord waits at most 10 seconds. OpenFGA calls aren't retried: a failed call fails the request, and a job retries through the queue. Connecting to any of them waits at most 5 seconds.
 - **Long statements.** A statement that's long by design, such as a backfill run as a job, raises its own limit inside its transaction (`SET LOCAL statement_timeout = '10min'`) instead of loosening the default for every request.
-
-What the endpoints check is in [Observability](observability.md#health).
 
 ## Metrics
 

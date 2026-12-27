@@ -17,6 +17,5 @@
     <root level="${LOG_LEVEL:-INFO}">
         <appender-ref ref="OTEL"/>
     </root>
-    <logger name="org.eclipse.jetty" level="INFO"/>
     <logger name="io.netty" level="INFO"/>
 </configuration>

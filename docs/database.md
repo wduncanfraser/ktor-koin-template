@@ -1,6 +1,6 @@
 # Database
 
-The schema is managed with migrations, and jOOQ generates type-safe classes from it.
+The schema is managed with migrations, and jOOQ generates type-safe classes from it. This doc covers both, how to change the schema without downtime, and how to size the connection pool.
 
 ## Migrations
 
