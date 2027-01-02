@@ -1,5 +1,5 @@
 [versions]
-cohort = "2.9.13"
+cohort = "2.10.0"
 detekt = "2.0.0-alpha.8"
 fabrikt = "30.1.0"
 jooq = "3.21.10"
